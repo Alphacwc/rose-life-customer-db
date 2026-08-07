@@ -139,10 +139,11 @@
   <div class="modal-card">
     <button class="modal-close" type="button">&times;</button>
     <div class="modal-title">微信扫码授权</div>
-    <div class="modal-subtitle">请使用微信扫描下方二维码完成授权登录</div>
+    <div class="modal-subtitle">打开微信「扫一扫」，授权登录玫瑰人生</div>
     <div class="modal-qr" id="qr-image">微信扫码</div>
-    <div class="qr-status" id="qr-status">请使用微信扫一扫</div>
+    <div class="qr-status" id="qr-status">授权状态 · 等待扫码</div>
     <button class="btn btn-primary w-full" id="qr-dev-scan" type="button" style="display:none" onclick="Wechat.devScan()">模拟扫码登录（开发模式）</button>
+    <div class="dev-qr-footnote" id="qr-footnote" style="display:none">扫码后请在微信中点击「确认登录」完成授权</div>
     <div class="auth-divider">其他授权方式</div>
     <button class="btn btn-outline w-full" id="qr-switch-account" type="button">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12" y2="18"/></svg>

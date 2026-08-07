@@ -424,8 +424,9 @@ select.form-input { cursor: pointer; }
   overflow: hidden; padding: 0;
 }
 .modal-qr img { display: block; width: 200px; height: 200px; }
-.qr-status { text-align: center; font-size: 13px; color: var(--text-secondary); margin-bottom: var(--space-lg); min-height: 19px; }
+.qr-status { text-align: center; font-size: 13px; color: var(--primary); margin-bottom: var(--space-lg); min-height: 19px; font-weight: 500; }
 .dev-qr-note { width: 200px; height: 200px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--text-tertiary); font-size: 14px; line-height: 1.7; padding: 22px; }
+.dev-qr-footnote { text-align: center; font-size: 11px; color: #8A7A76; margin-bottom: var(--space-lg); line-height: 1.5; }
 .modal-actions { display: flex; gap: var(--space-md); margin-top: var(--space-xl); }
 .modal-actions .btn { flex: 1; }
 .modal-student-card { background: var(--primary-hover-bg); border-radius: 12px; padding: 16px; margin: 16px 0; display: flex; align-items: center; gap: 12px; }
