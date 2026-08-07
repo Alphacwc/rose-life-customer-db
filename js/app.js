@@ -79,6 +79,16 @@
     // 升单确认
     const upConfirm = document.getElementById('upgrade-confirm');
     if (upConfirm) upConfirm.addEventListener('click', () => DetailPage.confirmUpgrade());
+    // 退出登录确认
+    const logoutConfirm = document.getElementById('logout-confirm');
+    if (logoutConfirm) logoutConfirm.addEventListener('click', doLogout);
+  }
+
+  function doLogout() {
+    if (typeof Wechat !== 'undefined') Wechat.stopPolling();
+    Modal.close('logout-modal');
+    Auth.logout();
+    Router.go('login');
   }
 
   function addStudent() {

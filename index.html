@@ -166,6 +166,19 @@
   </div>
 </div>
 
+<!-- Logout Confirm Modal -->
+<div class="modal-overlay" id="logout-modal">
+  <div class="modal-card">
+    <button class="modal-close" type="button">&times;</button>
+    <div class="modal-title">退出登录</div>
+    <div class="modal-subtitle">确定要退出当前账号吗？退出后需重新登录。</div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" type="button" onclick="Modal.close('logout-modal')">取消</button>
+      <button class="btn btn-primary" id="logout-confirm" type="button">确认退出</button>
+    </div>
+  </div>
+</div>
+
 <!-- Add Student Modal -->
 <div class="modal-overlay" id="add-modal">
   <div class="modal-card">

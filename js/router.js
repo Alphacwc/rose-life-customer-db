@@ -27,7 +27,7 @@ const Router = (function () {
     nav.innerHTML = items.map((it) => {
       const icon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="' + it.icon + '"/></svg>';
       const handler = it.logout
-        ? 'Auth.logout(); Router.go(\'login\');'
+        ? 'Modal.open(\'logout-modal\')'
         : 'Router.go(\'' + it.page + '\')';
       return '<div class="sidebar-item" data-page="' + it.page + '" onclick="' + handler + '">' + icon + '<span>' + it.label + '</span></div>';
     }).join('');

@@ -88,15 +88,18 @@ const Auth = (function () {
   // 侧边栏菜单（按角色）
   function navItems() {
     if (!current) return [];
+    const logoutItem = { page: 'logout', label: '退出登录', icon: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9', logout: true };
     if (current.role === 'sales') {
       return [
         { page: 'list', label: '学员列表', icon: 'M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z' },
         { page: 'entry-import', label: '导入数据', icon: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12' },
+        logoutItem,
       ];
     }
     if (current.role === 'viewer') {
       return [
         { page: 'list', label: '学员列表', icon: 'M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z' },
+        logoutItem,
       ];
     }
     // admin
