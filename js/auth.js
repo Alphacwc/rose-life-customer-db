@@ -43,6 +43,21 @@ const Auth = (function () {
     return { ok: true };
   }
 
+  // 微信真实授权登录：user = { openid, nickname, headimgurl }
+  function loginWechat(user, role) {
+    if (!user || !user.openid) return { ok: false, msg: '授权信息无效' };
+    const finalRole = PERMISSIONS[role] ? role : 'sales';
+    current = {
+      username: user.nickname || '微信用户',
+      role: finalRole,
+      wechat: { openid: user.openid, nickname: user.nickname, headimgurl: user.headimgurl || '' },
+    };
+    localStorage.setItem(KEY, JSON.stringify(current));
+    return { ok: true };
+  }
+
+  function headimgurl() { return current && current.wechat ? current.wechat.headimgurl : ''; }
+
   function register(username, password, password2) {
     if (!username || !password) return { ok: false, msg: '请填写完整信息' };
     if (password !== password2) return { ok: false, msg: '两次密码不一致' };
@@ -96,6 +111,6 @@ const Auth = (function () {
   return {
     PERMISSIONS, ROLE_LABELS,
     restore, login, register, logout,
-    can, role, username, label, avatar, isLoggedIn, navItems,
+    can, role, username, label, avatar, isLoggedIn, navItems, loginWechat, headimgurl,
   };
 })();

@@ -1,0 +1,10 @@
+{
+  "appId": "wx你的开放平台网站应用AppID",
+  "appSecret": "你的网站应用AppSecret",
+  "publicBaseUrl": "https://你的域名或http://localhost:3000",
+  "defaultWechatRole": "sales",
+  "wechatRoleMap": {
+    "微信用户openid": "admin"
+  },
+  "sessionSecret": "可留空，留空将每次启动随机生成"
+}

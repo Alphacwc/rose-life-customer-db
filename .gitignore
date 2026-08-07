@@ -1,0 +1,7 @@
+# 本地敏感配置（含微信 AppSecret），切勿提交
+config.local.json
+
+# 依赖与缓存
+node_modules/
+npm-debug.log
+.DS_Store

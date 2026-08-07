@@ -49,10 +49,16 @@
 
   function bindWechat() {
     const btn = document.getElementById('wechat-login-btn');
-    if (btn) btn.addEventListener('click', () => Modal.open('qr-modal'));
+    if (btn) btn.addEventListener('click', () => {
+      if (typeof Wechat !== 'undefined') Wechat.login();
+      else Modal.open('qr-modal');
+    });
     // 切换至账号密码登录
     const switchBtn = document.getElementById('qr-switch-account');
-    if (switchBtn) switchBtn.addEventListener('click', () => Modal.close('qr-modal'));
+    if (switchBtn) switchBtn.addEventListener('click', () => {
+      if (typeof Wechat !== 'undefined') Wechat.stopPolling();
+      Modal.close('qr-modal');
+    });
   }
 
   function bindModals() {
