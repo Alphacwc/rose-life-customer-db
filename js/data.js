@@ -46,6 +46,12 @@ const DB = (function () {
     '备注': 'remark', '备注信息': 'remark',
     '加微信时间': 'wechatDate', '添加微信': 'wechatDate',
     '上课时间': 'classDate', '上课日期': 'classDate',
+    // 39800 系统课专属画像字段
+    '业绩2024': 'perf2024', '2024业绩': 'perf2024',
+    '业绩2025': 'perf2025', '2025业绩': 'perf2025',
+    '客户数': 'customers', '客户数量': 'customers',
+    '团队人数': 'team', '团队规模': 'team',
+    '核心优势': 'advantage', '优势': 'advantage',
   };
 
   let cache = null;

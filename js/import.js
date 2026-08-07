@@ -100,21 +100,73 @@ const ImportPage = (function () {
     s.city = s.city || '';
     s.gender = s.gender || '女';
     s.source = s.source || '';
-    if (s.courseType === '39800' && !s.profile39800) {
-      s.profile39800 = { perf2024: '-', perf2025: '-', customers: '-', team: '-', advantage: '-' };
+    // 39800 系统课专属画像字段（从模板/导入文件读入）
+    if (s.courseType === '39800') {
+      s.profile39800 = {
+        perf2024: s.perf2024 || '-',
+        perf2025: s.perf2025 || '-',
+        customers: s.customers || '-',
+        team: s.team || '-',
+        advantage: s.advantage || '-',
+      };
     }
+    // 清理映射产生的临时顶层字段，避免冗余
+    delete s.perf2024; delete s.perf2025; delete s.customers; delete s.team; delete s.advantage;
     return s;
   }
 
   function downloadTemplate(type) {
-    if (!XLSX_AVAILABLE()) { Toast.show('解析库未加载，无法生成模板', 'error'); return; }
-    const labels = Object.values(DB.FIELD_LABELS);
-    const aoa = [labels, []]; // 表头 + 一行空
+    if (!XLSX_AVAILABLE()) { Toast.show('解析库未加载，请联网后刷新再下载模板', 'error'); return; }
+
+    // 1) 表头：标准字段 + （39800 专属画像列）
+    const headers = Object.values(DB.FIELD_LABELS).slice();
+    const profileLabels = ['业绩2024', '业绩2025', '客户数', '团队人数', '核心优势'];
+    if (type === '39800') headers.push(...profileLabels);
+
+    // 2) 数据区：预置 20 行空行，方便直接填写
+    const EMPTY_ROWS = 20;
+    const aoa = [headers];
+    for (let i = 0; i < EMPTY_ROWS; i++) aoa.push(new Array(headers.length).fill(''));
+
     const ws = XLSX.utils.aoa_to_sheet(aoa);
+
+    // 3) 列宽
+    ws['!cols'] = headers.map(() => ({ wch: 14 }));
+
+    // 4) 表头样式：品牌酒红底 + 白字加粗 + 居中
+    const range = XLSX.utils.decode_range(ws['!ref']);
+    for (let c = range.s.c; c <= range.e.c; c++) {
+      const addr = XLSX.utils.encode_cell({ r: 0, c });
+      if (!ws[addr]) continue;
+      ws[addr].s = {
+        font: { bold: true, color: { rgb: 'FFFFFF' }, sz: 11 },
+        fill: { fgColor: { rgb: '6B1F2A' } },
+        alignment: { horizontal: 'center', vertical: 'center' },
+      };
+    }
+
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, type + '学员模板');
+    XLSX.utils.book_append_sheet(wb, ws, type === '39800' ? '39800学员模板' : '5980学员模板');
+
+    // 5) 填写说明 sheet
+    const guide = [
+      ['玫瑰人生 · 学员档案导入模板填写说明'],
+      [''],
+      ['1. 请在「表头」下方的空白行中填写学员信息，每行一名学员（已预置 20 行）。'],
+      ['2. 表头字段已固定，请勿修改表头文字，否则系统无法识别对应字段。'],
+      ['3. 推荐必填：姓名、手机号、微信号（同名且手机/微信一致时导入将自动覆盖更新）。'],
+      ['4. 课程类型：填写 5980 或 39800，系统据此自动归类。'],
+      ['5. 顾客等级：A / B / C；成交状态：已成交 / 跟进中；性别：男 / 女。'],
+      ['6. 填写完成后，回到系统「导入学员档案」页面上传本文件即可自动识别录入。'],
+      [''],
+      ['39800 系统课专属字段：业绩2024、业绩2025、客户数、团队人数、核心优势。'],
+    ];
+    const wsGuide = XLSX.utils.aoa_to_sheet(guide);
+    wsGuide['!cols'] = [{ wch: 64 }];
+    XLSX.utils.book_append_sheet(wb, wsGuide, '填写说明');
+
     XLSX.writeFile(wb, '玫瑰人生_' + type + '_学员模板.xlsx');
-    Toast.show('模板已下载', 'success');
+    Toast.show('模板已下载（Excel 格式）', 'success');
   }
 
   return { render, onFile, downloadTemplate, getParsed: () => parsed, getHeaders: () => headers };
