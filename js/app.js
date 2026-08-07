@@ -95,17 +95,19 @@
     const name = document.getElementById('add-name').value.trim();
     const wxid = document.getElementById('add-wxid').value.trim();
     const phone = document.getElementById('add-phone').value.trim();
+    const region = document.getElementById('add-region').value.trim();
     const courseType = document.getElementById('add-course').value;
     if (!name) { Toast.show('请填写姓名', 'error'); return; }
     DB.add({
       name, wxid, phone, courseType, level: 'B', dealStatus: '跟进中',
       amount: courseType === '39800' ? 39800 : 5980, upgraded: courseType === '39800',
-      city: '', gender: '女', referrer: '-', tags: '', source: '',
+      city: region, gender: '女', referrer: '-', tags: '', source: '',
     });
     Modal.close('add-modal');
     document.getElementById('add-name').value = '';
     document.getElementById('add-wxid').value = '';
     document.getElementById('add-phone').value = '';
+    document.getElementById('add-region').value = '';
     Toast.show('学员「' + name + '」已添加', 'success');
     ListPage.resetState();
     Router.go('list');
