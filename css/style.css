@@ -435,6 +435,84 @@ select.form-input { cursor: pointer; }
 .qr-modal .modal-card { max-width: 400px; }
 .qr-hint { text-align: center; font-size: 13px; color: var(--text-secondary); margin-bottom: var(--space-lg); }
 
+/* ========== Follow-up Calendar Modal ========== */
+.calendar-card { max-width: 480px; padding: var(--space-xl); }
+.cal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-lg); }
+.cal-arrow {
+  width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text-secondary); cursor: pointer;
+  display: flex; align-items: center; justify-content: center; transition: all 0.2s;
+}
+.cal-arrow:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-hover-bg); }
+.cal-title-wrap { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.cal-title { font-family: var(--font-serif); font-size: 20px; font-weight: 700; color: var(--text-primary); }
+.cal-student-tag {
+  display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px;
+  border-radius: var(--radius-full); background: var(--rose-light); color: var(--primary);
+  font-size: 11px; font-weight: 500;
+}
+.cal-tag-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); }
+
+.cal-stats { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-lg); }
+.cal-stat { display: flex; flex-direction: column; gap: 2px; }
+.cal-stat-right { align-items: flex-end; text-align: right; }
+.cal-stat-val { font-family: var(--font-sans); font-size: 20px; font-weight: 700; color: var(--primary); line-height: 1.2; }
+.cal-stat-label { font-size: 11px; color: var(--text-tertiary); }
+
+.cal-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-bottom: 6px; }
+.cal-wk { text-align: center; font-size: 11px; font-weight: 500; color: var(--text-tertiary); padding: 4px 0; }
+.cal-wk.wk-end { color: var(--text-tertiary); opacity: 0.7; }
+
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.cal-cell {
+  position: relative; aspect-ratio: 1 / 1; border-radius: var(--radius-md);
+  display: flex; align-items: center; justify-content: center; cursor: pointer;
+  background: var(--surface); border: 1px solid transparent; transition: all 0.15s;
+}
+.cal-cell.empty { background: transparent; cursor: default; border: none; }
+.cal-cell:not(.empty):hover { border-color: var(--primary); }
+.cal-num { font-family: var(--font-sans); font-size: 13px; color: var(--text-secondary); }
+.cal-cell.has-log { background: var(--rose-light); }
+.cal-cell.has-log .cal-num { color: var(--primary); font-weight: 600; }
+.cal-cell.today { background: var(--primary); }
+.cal-cell.today .cal-num { color: #fff; font-weight: 700; }
+.cal-cell.selected { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-hover-bg); }
+.cal-dot {
+  position: absolute; bottom: 5px; left: 50%; transform: translateX(-50%);
+  width: 6px; height: 6px; border-radius: 50%; background: var(--primary);
+}
+.cal-cell.today .cal-dot { background: #fff; }
+.cal-cell.empty .cal-dot { display: none; }
+
+.cal-legend { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: var(--space-md); }
+.cal-leg { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-tertiary); }
+.cal-leg-dot { width: 8px; height: 8px; border-radius: 50%; }
+.cal-leg-dot.has { background: var(--primary); }
+.cal-leg-dot.today { background: var(--primary); }
+.cal-leg-dot.none { background: transparent; border: 1px solid var(--border); }
+
+.cal-detail { margin-top: var(--space-lg); padding-top: var(--space-lg); border-top: 1px solid var(--border); }
+.cal-detail-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-md); }
+.cal-detail-date { font-family: var(--font-serif); font-size: 13px; font-weight: 700; color: var(--text-primary); }
+.cal-detail-empty { padding: var(--space-lg); text-align: center; color: var(--text-tertiary); font-size: 13px; background: var(--primary-hover-bg); border-radius: var(--radius-lg); }
+.cal-detail-empty.small { padding: var(--space-md); }
+
+.cal-log-item { padding: 12px; border-radius: var(--radius-lg); background: var(--primary-hover-bg); margin-bottom: var(--space-sm); }
+.cal-log-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.cal-log-type { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: var(--radius-sm); background: var(--rose-light); color: var(--primary); font-size: 10px; font-weight: 500; }
+.cal-log-time { font-family: var(--font-sans); font-size: 10px; color: var(--text-tertiary); }
+.cal-log-content { font-size: 13px; color: var(--text-primary); line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+.cal-log-actions { display: flex; justify-content: flex-end; gap: 14px; margin-top: 8px; }
+.cal-log-edit, .cal-log-del { font-size: 11px; cursor: pointer; }
+.cal-log-edit { color: var(--primary); }
+.cal-log-del { color: var(--danger); }
+
+.cal-log-form { padding: 12px; border-radius: var(--radius-lg); background: var(--primary-hover-bg); margin-bottom: var(--space-sm); display: flex; flex-direction: column; gap: 8px; }
+.cal-form-type { padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); font-size: 13px; color: var(--text-primary); cursor: pointer; }
+.cal-form-content { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); font-size: 13px; color: var(--text-primary); font-family: var(--font-serif); resize: vertical; }
+.cal-form-content:focus, .cal-form-type:focus { outline: none; border-color: var(--primary); }
+.cal-form-actions { display: flex; justify-content: flex-end; gap: var(--space-sm); }
+
 /* ========== Placeholder / Lock State ========== */
 .placeholder-card { border: 2px dashed var(--border); border-radius: var(--radius-xl); padding: var(--space-3xl); text-align: center; color: var(--text-tertiary); }
 .placeholder-card svg { width: 40px; height: 40px; margin: 0 auto var(--space-md); color: var(--border); }

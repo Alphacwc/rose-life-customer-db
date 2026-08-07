@@ -1,5 +1,5 @@
 /* ============================================================
- * list.js — 学员列表页
+ * list.js — 学员列表页（schema 派生字段）
  * 渲染统计、搜索、筛选、批量删除、导出、表格
  * 注册到 Router: Router.register('list', render)
  * 全局对象：ListPage
@@ -20,9 +20,8 @@ const ListPage = (function () {
     if (kw) {
       list = list.filter((s) =>
         (s.name || '').toLowerCase().includes(kw) ||
-        (s.phone || '').includes(kw) ||
         (s.wxid || '').toLowerCase().includes(kw) ||
-        (s.city || '').includes(kw)
+        (s.fields && ((s.fields.t1_wxid || '') + (s.fields.t2_name || '')).toLowerCase().includes(kw))
       );
     }
     if (state.level) list = list.filter((s) => s.level === state.level);
@@ -78,7 +77,7 @@ const ListPage = (function () {
           '<div class="toolbar-left">' +
             '<div class="search-box">' +
               '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>' +
-              '<input type="text" id="search-input" placeholder="搜索姓名、手机号、微信号、城市..." value="' + state.keyword + '">' +
+              '<input type="text" id="search-input" placeholder="搜索姓名、微信号..." value="' + state.keyword + '">' +
             '</div>' +
             '<select class="filter-select" id="filter-level"><option value="">全部等级</option><option value="A">A 类</option><option value="B">B 类</option><option value="C">C 类</option></select>' +
             '<select class="filter-select" id="filter-status"><option value="">全部状态</option><option value="已成交">已成交</option><option value="跟进中">跟进中</option></select>' +
@@ -87,20 +86,14 @@ const ListPage = (function () {
         '</div>' +
         '<div class="data-table-wrapper"><table class="data-table" id="student-table">' +
           '<thead><tr>' + tb.checkCol +
-            '<th>序号</th><th>加微信时间</th><th>姓名</th><th>地区</th><th>微信号</th>' +
-            '<th>顾客等级</th><th>成交金额</th><th>上课时间</th><th>课程等级</th><th>老带新</th>' +
+            '<th>序号</th><th>加微信时间</th><th>姓名</th><th>微信号</th>' +
+            '<th>顾客等级</th><th>成交金额</th><th>上课时间</th><th>课程类型</th><th>老带新</th>' +
           '</tr></thead><tbody id="table-body"></tbody></table></div>' +
         '<div class="pagination" id="pagination"></div>' +
       '</div>';
 
-    // 绑定搜索
     const searchInput = document.getElementById('search-input');
-    searchInput.addEventListener('input', (e) => {
-      state.keyword = e.target.value;
-      state.page = 1;
-      renderTable();
-    });
-    // 绑定筛选
+    searchInput.addEventListener('input', (e) => { state.keyword = e.target.value; state.page = 1; renderTable(); });
     const fl = document.getElementById('filter-level');
     const fs = document.getElementById('filter-status');
     fl.value = state.level; fs.value = state.dealStatus;
@@ -121,20 +114,20 @@ const ListPage = (function () {
     const pageItems = list.slice(start, start + state.pageSize);
 
     if (pageItems.length === 0) {
-      const cols = canDelete ? 11 : 10;
+      const cols = canDelete ? 10 : 9;
       tbody.innerHTML = '<tr class="empty-row"><td colspan="' + cols + '">暂无匹配的学员数据</td></tr>';
     } else {
       tbody.innerHTML = pageItems.map((s, i) => {
         const check = canDelete ? '<td class="col-check"><input type="checkbox" class="row-check" data-id="' + s.id + '" onchange="ListPage.onCheck(this)" ' + (state.selected.has(s.id) ? 'checked' : '') + '></td>' : '';
-        const levelTag = s.level === 'A' ? 'tag-primary' : s.level === 'B' ? 'tag-rose' : 'tag-outline';
+        const levelTag = s.level === 'A' ? 'tag-primary' : s.level === 'B' ? 'tag-rose' : s.level === 'C' ? 'tag-outline' : 'tag-outline';
         const courseTag = s.courseType === '39800' ? 'tag-primary' : 'tag-rose';
+        const seq = (s.fields && s.fields.t1_seq) ? s.fields.t1_seq : (start + i + 1);
         return '<tr>' + check +
-          '<td>' + (start + i + 1) + '</td>' +
+          '<td>' + seq + '</td>' +
           '<td>' + (s.wechatDate || '-') + '</td>' +
           '<td class="cell-name" onclick="Router.go(\'detail\', ' + s.id + ')">' + (s.name || '-') + '</td>' +
-          '<td>' + (s.city || '-') + '</td>' +
           '<td class="cell-wxid">' + (s.wxid || '-') + '</td>' +
-          '<td><span class="tag ' + levelTag + '">' + s.level + '类</span></td>' +
+          '<td>' + (s.level ? '<span class="tag ' + levelTag + '">' + s.level + '类</span>' : '-') + '</td>' +
           '<td class="cell-amount">¥' + Number(s.amount || 0).toLocaleString() + '</td>' +
           '<td>' + (s.classDate || '-') + '</td>' +
           '<td><span class="tag ' + courseTag + '">' + s.courseType + ' 课程</span></td>' +
@@ -157,10 +150,7 @@ const ListPage = (function () {
     pg.innerHTML = html;
   }
 
-  function gotoPage(p) {
-    state.page = p;
-    renderTable();
-  }
+  function gotoPage(p) { state.page = p; renderTable(); }
 
   function onCheck(box) {
     const id = Number(box.dataset.id);
