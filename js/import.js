@@ -2,11 +2,149 @@
  * import.js — Excel 导入（SheetJS 真实解析）+ 模板下载 + 预览
  * 注册到 Router: Router.register('entry-import' / 'import-preview')
  * 全局对象：ImportPage, ImportPreview
+ *
+ * 关键能力：
+ *  1. 多 Sheet 解析，自动识别表头行（兼容真实 Excel 的「标题行 + 字段行」二级表头）
+ *  2. 字段模糊匹配：将 Excel 表头映射到 schema 内部 key（t1_* / t2_*）
+ *  3. 日期字段自动转换（Excel Date / 序列号 / 文本）
+ *  4. 从「加微信时间 / 成交时间 / 上课时间 / 升单时间」等提取每日跟进日志，
+ *     导入后自动标注到对应学员的「跟进日历」
  * ============================================================ */
 const ImportPage = (function () {
-  let parsed = [];     // 解析出的学员
-  let headers = [];    // 文件中的表头
+  let parsed = [];   // [{ courseType, fields, logs, matched:[{excel,field}], unmatched:[excel] }]
 
+  // 已识别字段集合（用于表头行检测 / 模糊匹配）
+  function norm(s) { return String(s == null ? '' : s).replace(/\s+/g, ''); }
+
+  const KNOWN = (function () {
+    const set = new Set();
+    ['5980', '39800'].forEach((ct) => {
+      DB.allFields(ct).forEach((f) => {
+        set.add(norm(f.label));
+        (f.aliases || []).forEach((a) => set.add(norm(a)));
+        set.add(norm(f.key));
+      });
+    });
+    return set;
+  })();
+
+  const DATE_KEYS = (function () {
+    const set = new Set();
+    ['5980', '39800'].forEach((ct) => {
+      DB.allFields(ct).forEach((f) => { if (f.type === 'date') set.add(f.key); });
+    });
+    return set;
+  })();
+
+  function isKnownHeader(cell) {
+    const h = norm(cell);
+    if (!h) return 0;
+    if (KNOWN.has(h)) return 2;
+    for (const k of KNOWN) {
+      if (k.length >= 2 && (h.indexOf(k) >= 0 || k.indexOf(h) >= 0)) return 1;
+    }
+    return 0;
+  }
+
+  // 将 Excel 表头（可能很长/含括号注释）解析为 schema key
+  function resolveKeyFor(courseType, header) {
+    const h = norm(header);
+    if (!h) return null;
+    const fields = DB.allFields(courseType);
+    // 1) 精确匹配 label
+    for (const f of fields) {
+      if (norm(f.label) === h) return f.key;
+    }
+    // 2) 精确匹配 alias
+    for (const f of fields) {
+      if (f.aliases && f.aliases.some((a) => norm(a) === h)) return f.key;
+    }
+    // 3) 双向子串匹配（应对真实 Excel 的括号注释，如「第一次沟通内容（需求/卡点/数据）」）
+    for (const f of fields) {
+      const n = norm(f.label);
+      if (n.length >= 2 && (h.indexOf(n) >= 0 || n.indexOf(h) >= 0)) return f.key;
+    }
+    // 4) 直连 key（如 Excel 表头直接写 t1_name）
+    for (const f of fields) {
+      if (f.key === h || f.key.replace(/_/g, '') === h.replace(/_/g, '')) return f.key;
+    }
+    return null;
+  }
+
+  function resolveKeysAuto(headers) {
+    const map = {};
+    const keys = [];
+    const unmatched = [];
+    headers.forEach((h) => {
+      if (!h) return;
+      const key = resolveKeyFor('5980', h) || resolveKeyFor('39800', h);
+      if (key) { map[h] = key; keys.push(key); }
+      else unmatched.push(h);
+    });
+    return { map, keys, unmatched };
+  }
+
+  // 找到「字段匹配最多」的那一行作为表头行
+  function detectHeaderRow(rows) {
+    let best = -1, bestScore = 0;
+    rows.forEach((r, i) => {
+      if (!Array.isArray(r)) return;
+      let score = 0;
+      r.forEach((c) => { score += isKnownHeader(c); });
+      if (score > bestScore) { bestScore = score; best = i; }
+    });
+    return bestScore > 0 ? best : -1;
+  }
+
+  // 统一日期格式 -> YYYY-MM-DD
+  function fmtExcelDate(v) {
+    if (v == null || v === '') return '';
+    if (v instanceof Date) {
+      const d = v;
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+    if (typeof v === 'number') {
+      // Excel 序列号（1900 日期系统）
+      const d = new Date((v - 25569) * 86400 * 1000);
+      if (!isNaN(d.getTime())) {
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      }
+    }
+    const s = String(v).trim();
+    const m = s.match(/^(\d{4})\D(\d{1,2})\D(\d{1,2})/);
+    if (m) return m[1] + '-' + String(m[2]).padStart(2, '0') + '-' + String(m[3]).padStart(2, '0');
+    return s;
+  }
+
+  // 从字段中提取每日跟进日志
+  function extractLogs(fields) {
+    const logs = [];
+    const add = (date, type, content) => {
+      const d = fmtExcelDate(date);
+      const c = (content == null ? '' : String(content)).trim();
+      if (d && c) logs.push({ date: d, type, content: c });
+    };
+    // 加微信 + 首次沟通
+    add(fields.t1_wechatDate, '微信沟通', fields.t1_comm1);
+    // 再次跟进内容（无独立日期，挂在加微信日）
+    if (fields.t1_comm2 && String(fields.t1_comm2).trim()) {
+      add(fields.t1_wechatDate, '微信沟通', '【再次跟进】' + fields.t1_comm2);
+    }
+    // 成交
+    if (fields.t1_dealDate) {
+      const amt = fields.t1_amount ? ('（成交金额 ' + fields.t1_amount + '）') : '';
+      add(fields.t1_dealDate, '成交', '成交' + amt);
+    }
+    // 上课
+    add(fields.t1_classDate, '上课', '到店上课');
+    // 升单
+    if (fields.t1_upgrade_time) {
+      add(fields.t1_upgrade_time, '升单', fields.t1_upgrade_plan || '升单');
+    }
+    return logs;
+  }
+
+  // ---------- 页面渲染 ----------
   function render() {
     if (!Auth.can('entry')) {
       const root = document.getElementById('content-entry-import');
@@ -24,7 +162,7 @@ const ImportPage = (function () {
           '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>' +
           '<h3>拖拽 Excel 文件到此处</h3>' +
           '<p>或点击选择文件上传</p>' +
-          '<div class="upload-hint">支持 .xlsx / .xls 格式，单次可导入多名学员<br>系统将自动识别 5980 / 39800 课程，并解析字段</div>' +
+          '<div class="upload-hint">支持 .xlsx / .xls 格式，可一次导入多名学员<br>系统自动识别 5980 / 39800 课程，并解析字段<br><b>含「加微信时间 / 成交时间 / 上课时间 / 升单时间」等日期的记录，将自动标注到学员的「跟进日历」</b></div>' +
           '<input type="file" id="file-input" accept=".xlsx,.xls" onchange="ImportPage.onFile(this)">' +
         '</div>' +
         '<div class="template-row">' +
@@ -38,13 +176,10 @@ const ImportPage = (function () {
         '</div>' +
         (XLSX_AVAILABLE() ? '' : '<p style="text-align:center;color:var(--warning);margin-top:16px;font-size:12px;">⚠ 解析库未加载（需联网），请联网后刷新再导入</p>') +
       '</div>';
-
     bindDragDrop();
   }
 
-  function XLSX_AVAILABLE() {
-    return typeof XLSX !== 'undefined';
-  }
+  function XLSX_AVAILABLE() { return typeof XLSX !== 'undefined'; }
 
   function bindDragDrop() {
     const zone = document.getElementById('upload-zone');
@@ -66,12 +201,46 @@ const ImportPage = (function () {
     const reader = new FileReader();
     reader.onload = (e) => {
       try {
-        const wb = XLSX.read(e.target.result, { type: 'array' });
-        const ws = wb.Sheets[wb.SheetNames[0]];
-        const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
-        headers = Object.keys(rows[0] || {});
-        parsed = rows.map(mapRow).filter((s) => s && s.name);
-        if (parsed.length === 0) { Toast.show('未识别到有效学员（需包含「姓名」列）', 'error'); return; }
+        const wb = XLSX.read(e.target.result, { type: 'array', cellDates: true });
+        parsed = [];
+        wb.SheetNames.forEach((name) => {
+          const ws = wb.Sheets[name];
+          if (!ws) return;
+          const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+          if (!rows.length) return;
+          const hdrIdx = detectHeaderRow(rows);
+          if (hdrIdx < 0) return;                       // 该 sheet 无可识别字段，跳过
+          const headers = rows[hdrIdx].map((c) => String(c == null ? '' : c).trim());
+          const { map, keys, unmatched } = resolveKeysAuto(headers);
+          if (keys.length === 0) return;               // 表头行未匹配到任何字段
+          const ct = keys.some((k) => k.indexOf('t2_') === 0) ? '39800' : '5980';
+          for (let i = hdrIdx + 1; i < rows.length; i++) {
+            const r = rows[i];
+            if (!Array.isArray(r) || r.every((c) => c === '' || c == null)) continue;
+            const fields = {};
+            let nameVal = '';
+            headers.forEach((h, idx) => {
+              const key = map[h];
+              if (!key) return;
+              let v = r[idx];
+              if (v == null) v = '';
+              if (typeof v === 'string') v = v.trim();
+              if (DATE_KEYS.has(key)) v = fmtExcelDate(v);
+              fields[key] = v;
+              if (key === 't1_name' || key === 't2_name') nameVal = String(v);
+            });
+            if (!nameVal) continue;
+            const logs = extractLogs(fields);
+            parsed.push({
+              courseType: ct,
+              fields,
+              logs,
+              matched: Object.keys(map).map((h) => ({ excel: h, field: DB.keyToLabel(map[h]) })),
+              unmatched,
+            });
+          }
+        });
+        if (parsed.length === 0) { Toast.show('未识别到有效学员（需包含「姓名 / 顾客姓名」列）', 'error'); return; }
         Router.go('import-preview');
       } catch (err) {
         Toast.show('解析失败：' + err.message, 'error');
@@ -80,60 +249,18 @@ const ImportPage = (function () {
     reader.readAsArrayBuffer(file);
   }
 
-  function mapRow(row) {
-    const s = { tags: '', referrer: '-' };
-    Object.keys(row).forEach((hk) => {
-      const key = DB.HEADER_MAP[hk.trim()];
-      if (key) s[key] = row[hk];
-    });
-    if (!s.name) return null;
-    // 课程类型推断
-    const ct = String(s.courseType || '');
-    s.courseType = ct.indexOf('39800') >= 0 ? '39800' : '5980';
-    s.upgraded = s.courseType === '39800';
-    s.level = (s.level || 'B').toString().charAt(0).toUpperCase();
-    if (!['A', 'B', 'C'].includes(s.level)) s.level = 'B';
-    s.dealStatus = s.dealStatus || '跟进中';
-    s.amount = Number(s.amount) || (s.courseType === '39800' ? 39800 : 5980);
-    s.phone = s.phone || '';
-    s.wxid = s.wxid || '';
-    s.city = s.city || '';
-    s.gender = s.gender || '女';
-    s.source = s.source || '';
-    // 39800 系统课专属画像字段（从模板/导入文件读入）
-    if (s.courseType === '39800') {
-      s.profile39800 = {
-        perf2024: s.perf2024 || '-',
-        perf2025: s.perf2025 || '-',
-        customers: s.customers || '-',
-        team: s.team || '-',
-        advantage: s.advantage || '-',
-      };
-    }
-    // 清理映射产生的临时顶层字段，避免冗余
-    delete s.perf2024; delete s.perf2025; delete s.customers; delete s.team; delete s.advantage;
-    return s;
-  }
-
   function downloadTemplate(type) {
     if (!XLSX_AVAILABLE()) { Toast.show('解析库未加载，请联网后刷新再下载模板', 'error'); return; }
-
-    // 1) 表头：标准字段 + （39800 专属画像列）
-    const headers = Object.values(DB.FIELD_LABELS).slice();
-    const profileLabels = ['业绩2024', '业绩2025', '客户数', '团队人数', '核心优势'];
-    if (type === '39800') headers.push(...profileLabels);
-
-    // 2) 数据区：预置 20 行空行，方便直接填写
+    const fields = DB.allFields(type);
+    const headers = fields.map((f) => f.label);
     const EMPTY_ROWS = 20;
     const aoa = [headers];
     for (let i = 0; i < EMPTY_ROWS; i++) aoa.push(new Array(headers.length).fill(''));
 
     const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!cols'] = headers.map((h) => ({ wch: Math.min(28, Math.max(10, String(h).length + 4)) }));
 
-    // 3) 列宽
-    ws['!cols'] = headers.map(() => ({ wch: 14 }));
-
-    // 4) 表头样式：品牌酒红底 + 白字加粗 + 居中
+    // 表头样式：品牌酒红底 + 白字加粗 + 居中
     const range = XLSX.utils.decode_range(ws['!ref']);
     for (let c = range.s.c; c <= range.e.c; c++) {
       const addr = XLSX.utils.encode_cell({ r: 0, c });
@@ -148,28 +275,27 @@ const ImportPage = (function () {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, type === '39800' ? '39800学员模板' : '5980学员模板');
 
-    // 5) 填写说明 sheet
     const guide = [
       ['玫瑰人生 · 学员档案导入模板填写说明'],
       [''],
       ['1. 请在「表头」下方的空白行中填写学员信息，每行一名学员（已预置 20 行）。'],
       ['2. 表头字段已固定，请勿修改表头文字，否则系统无法识别对应字段。'],
-      ['3. 推荐必填：姓名、手机号、微信号（同名且手机/微信一致时导入将自动覆盖更新）。'],
-      ['4. 课程类型：填写 5980 或 39800，系统据此自动归类。'],
-      ['5. 顾客等级：A / B / C；成交状态：已成交 / 跟进中；性别：男 / 女。'],
-      ['6. 填写完成后，回到系统「导入学员档案」页面上传本文件即可自动识别录入。'],
-      [''],
-      ['39800 系统课专属字段：业绩2024、业绩2025、客户数、团队人数、核心优势。'],
+      ['3. 推荐必填：姓名、微信号（同名且微信号一致时导入将自动覆盖更新）。'],
+      ['4. 课程类型：5980 与 39800 为两个独立模板，按学员所属课程选择对应模板填写。'],
+      ['5. 顾客等级：A类客户（高意向）/ B类客户（认可但犹豫）/ C类客户（观望）。'],
+      ['6. 含日期的字段（加微信时间 / 成交时间 / 上课时间 / 升单-时间）填写后，'],
+      ['   导入系统会自动将这些记录标注到该学员的「跟进日历」中，无需手动录入。'],
+      ['7. 填写完成后，回到系统「导入学员档案」页面上传本文件即可自动识别录入。'],
     ];
     const wsGuide = XLSX.utils.aoa_to_sheet(guide);
-    wsGuide['!cols'] = [{ wch: 64 }];
+    wsGuide['!cols'] = [{ wch: 70 }];
     XLSX.utils.book_append_sheet(wb, wsGuide, '填写说明');
 
     XLSX.writeFile(wb, '玫瑰人生_' + type + '_学员模板.xlsx');
     Toast.show('模板已下载（Excel 格式）', 'success');
   }
 
-  return { render, onFile, downloadTemplate, getParsed: () => parsed, getHeaders: () => headers };
+  return { render, onFile, readFile, downloadTemplate, getParsed: () => parsed };
 })();
 
 Router.register('entry-import', () => ImportPage.render());
@@ -185,15 +311,38 @@ const ImportPreview = (function () {
     }
     const c5980 = parsed.filter((s) => s.courseType === '5980').length;
     const c39800 = parsed.filter((s) => s.courseType === '39800').length;
+    const logTotal = parsed.reduce((sum, s) => sum + s.logs.length, 0);
+    const studentWithLog = parsed.filter((s) => s.logs.length > 0).length;
+
+    // 字段映射（去重）
+    const mapSeen = {};
+    const mappings = [];
+    parsed.forEach((s) => s.matched.forEach((m) => {
+      if (!mapSeen[m.excel]) { mapSeen[m.excel] = true; mappings.push(m); }
+    }));
+    const unmatchedAll = {};
+    parsed.forEach((s) => s.unmatched.forEach((u) => { if (u) unmatchedAll[u] = true; }));
+    const unmatchedList = Object.keys(unmatchedAll);
 
     const rows = parsed.map((s) => {
+      const ns = DB.normalize({ courseType: s.courseType, fields: s.fields });
       const courseTag = s.courseType === '39800' ? 'tag-primary' : 'tag-rose';
-      return '<tr><td class="cell-name">' + s.name + '</td><td>' + (s.city || '-') + '</td><td class="cell-wxid">' + (s.wxid || '-') + '</td><td><span class="tag ' + courseTag + '">' + s.courseType + ' 课程</span></td><td>已识别</td></tr>';
+      return '<tr>' +
+        '<td class="cell-name">' + (ns.name || '-') + '</td>' +
+        '<td><span class="tag ' + courseTag + '">' + s.courseType + ' 课程</span></td>' +
+        '<td>' + (ns.level || '-') + '</td>' +
+        '<td>' + s.logs.length + ' 条</td>' +
+        '<td>已识别</td>' +
+        '</tr>';
     }).join('');
 
-    const mappings = Object.keys(DB.HEADER_MAP).map((h) => {
-      return '<div class="mapping-item"><span class="source">' + h + '</span><span class="arrow">→</span><span class="target">' + DB.FIELD_LABELS[DB.HEADER_MAP[h]] + '</span></div>';
-    }).join('');
+    const mappingHtml = mappings.map((m) =>
+      '<div class="mapping-item"><span class="source">' + m.excel + '</span><span class="arrow">→</span><span class="target">' + m.field + '</span></div>'
+    ).join('');
+
+    const unmatchedHtml = unmatchedList.length
+      ? '<div class="preview-warn" style="margin-top:16px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><div>以下表头未匹配到系统字段，已自动跳过：<b>' + unmatchedList.join('、') + '</b></div></div>'
+      : '';
 
     root.innerHTML = '' +
       '<div class="page-header"><div style="display:flex;align-items:center;gap:12px;">' +
@@ -209,12 +358,15 @@ const ImportPreview = (function () {
           '<div class="preview-stat"><div class="num">' + parsed.length + '</div><div class="label">导入学员总数</div></div>' +
           '<div class="preview-stat"><div class="num">' + c5980 + '</div><div class="label">5980 课程学员</div></div>' +
           '<div class="preview-stat"><div class="num">' + c39800 + '</div><div class="label">39800 系统课学员</div></div>' +
+          '<div class="preview-stat" style="background:var(--rose-bg);"><div class="num">' + logTotal + '</div><div class="label">跟进日志（自动入日历）</div></div>' +
         '</div>' +
-        '<h3 style="font-size:16px;font-weight:700;margin-bottom:16px;">已识别学员信息预览</h3>' +
-        '<div class="data-table-wrapper" style="margin-bottom:32px;"><table class="data-table"><thead><tr><th>姓名</th><th>城市</th><th>微信号</th><th>级别</th><th>表单完整性</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+        (logTotal > 0 ? '<div class="preview-banner" style="background:var(--rose-bg);border-color:var(--rose-border);color:var(--primary);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><div><h3 style="color:var(--primary);">已自动提取 ' + logTotal + ' 条跟进记录</h3><p style="color:var(--text-secondary);">覆盖 ' + studentWithLog + ' 名学员，确认导入后将直接标注到对应学员的「跟进日历」。</p></div></div>' : '') +
+        '<h3 style="font-size:16px;font-weight:700;margin:24px 0 16px;">已识别学员信息预览</h3>' +
+        '<div class="data-table-wrapper" style="margin-bottom:24px;"><table class="data-table"><thead><tr><th>姓名</th><th>课程类型</th><th>顾客等级</th><th>跟进日志</th><th>状态</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
         '<h3 style="font-size:16px;font-weight:700;margin-bottom:16px;">字段映射确认</h3>' +
         '<p style="font-size:13px;color:var(--text-secondary);margin-bottom:16px;">系统已根据 Excel 表头自动映射以下字段，确认无误后点击「确认并录入系统」</p>' +
-        '<div class="mapping-list">' + mappings + '</div>' +
+        '<div class="mapping-list">' + mappingHtml + '</div>' +
+        unmatchedHtml +
         '<div style="display:flex;justify-content:flex-end;gap:12px;margin-top:32px;">' +
           '<button class="btn btn-outline" onclick="Router.go(\'entry-import\')">重新上传</button>' +
           '<button class="btn btn-primary" onclick="ImportPreview.confirm()">确认并录入系统</button>' +
@@ -225,21 +377,26 @@ const ImportPreview = (function () {
   function confirm() {
     const parsed = ImportPage.getParsed();
     if (!parsed || parsed.length === 0) return;
-    let added = 0, updated = 0;
-    parsed.forEach((s) => {
-      // 覆盖逻辑：同名且(同微信或同手机)则更新，否则新增
-      const existing = DB.getAll().find((e) =>
-        e.name === s.name && ((s.wxid && e.wxid === s.wxid) || (s.phone && e.phone === s.phone))
-      );
+    let added = 0, updated = 0, logCount = 0;
+    parsed.forEach((p) => {
+      const nm = (p.fields.t1_name || p.fields.t2_name || '').toString().trim();
+      const wx = (p.fields.t1_wxid || '').toString().trim();
+      const existing = DB.getAll().find((e) => e.name === nm && (wx ? e.wxid === wx : true));
+      let id;
       if (existing) {
-        DB.update(existing.id, s);
+        DB.update(existing.id, { courseType: p.courseType, fields: p.fields });
+        id = existing.id;
         updated++;
       } else {
-        DB.add(s);
+        const s = DB.add({ courseType: p.courseType, fields: p.fields });
+        id = s.id;
         added++;
       }
+      // 覆盖式写入日志：先清空该学员旧日志，再写入导入的日志（避免重复）
+      DB.getLogsByStudent(id).forEach((l) => DB.removeLog(l.id));
+      p.logs.forEach((log) => { DB.addLog(id, log); logCount++; });
     });
-    Toast.show('导入完成：新增 ' + added + ' 名，更新 ' + updated + ' 名', 'success');
+    Toast.show('导入完成：新增 ' + added + ' 名，更新 ' + updated + ' 名，写入 ' + logCount + ' 条跟进日志', 'success');
     ListPage.resetState();
     Router.go('list');
   }
