@@ -84,13 +84,13 @@ const ImportPage = (function () {
     return { map, keys, unmatched };
   }
 
-  // 找到「字段匹配最多」的那一行作为表头行
+  // 仅以「精确匹配已知表头」计分，避免数据行（如含"时间"的日期串）被误判为表头
   function detectHeaderRow(rows) {
     let best = -1, bestScore = 0;
     rows.forEach((r, i) => {
       if (!Array.isArray(r)) return;
       let score = 0;
-      r.forEach((c) => { score += isKnownHeader(c); });
+      r.forEach((c) => { if (KNOWN.has(norm(c))) score += 2; });
       if (score > bestScore) { bestScore = score; best = i; }
     });
     return bestScore > 0 ? best : -1;
@@ -211,6 +211,14 @@ const ImportPage = (function () {
           const hdrIdx = detectHeaderRow(rows);
           if (hdrIdx < 0) return;                       // 该 sheet 无可识别字段，跳过
           const headers = rows[hdrIdx].map((c) => String(c == null ? '' : c).trim());
+          // 二级表头兼容：名称列（姓名/顾客姓名）可能在表头行的上一行（如「系统资料收集」）
+          if (hdrIdx > 0) {
+            const above = rows[hdrIdx - 1];
+            const nameCol = above.findIndex((c) => { const s = norm(c); return s === '姓名' || s === '顾客姓名'; });
+            if (nameCol >= 0 && !(headers[nameCol] && norm(headers[nameCol]))) {
+              headers[nameCol] = String(above[nameCol] == null ? '' : above[nameCol]).trim();
+            }
+          }
           const { map, keys, unmatched } = resolveKeysAuto(headers);
           if (keys.length === 0) return;               // 表头行未匹配到任何字段
           const ct = keys.some((k) => k.indexOf('t2_') === 0) ? '39800' : '5980';
@@ -384,7 +392,15 @@ const ImportPreview = (function () {
       const existing = DB.getAll().find((e) => e.name === nm && (wx ? e.wxid === wx : true));
       let id;
       if (existing) {
-        DB.update(existing.id, { courseType: p.courseType, fields: p.fields });
+        // 多 Sheet 合并：字段并集（非空覆盖），避免辅助表覆盖主表数据
+        const merged = Object.assign({}, existing.fields);
+        Object.keys(p.fields).forEach((k) => {
+          const v = p.fields[k];
+          if (v !== '' && v != null) merged[k] = v;
+        });
+        // 课程类型粘性：已为 39800 则保持，避免被辅助表降级为 5980
+        const ct = existing.courseType === '39800' ? '39800' : p.courseType;
+        DB.update(existing.id, { courseType: ct, fields: merged });
         id = existing.id;
         updated++;
       } else {
