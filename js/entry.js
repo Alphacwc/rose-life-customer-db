@@ -20,7 +20,8 @@ const EntryPage = (function () {
       const mod = DB.getModule(mid);
       const groupsHtml = mod.groups.map((g) => {
         const rows = g.fields.map((f) => field(f)).join('');
-        return '<div class="form-section"><div class="form-section-title"><span class="num">' + g.title.charAt(0) + '</span>' + g.title + '</div><div class="form-row">' + rows + '</div></div>';
+        const wrap = g.layout === 'cards' ? 'cmp-cards' : g.layout === 'benchmark' ? 'cmp-benchmark' : g.layout === 'steps' ? 'cmp-steps' : 'form-row';
+        return '<div class="form-section"><div class="form-section-title"><span class="num">' + g.title.charAt(0) + '</span>' + g.title + '</div><div class="' + wrap + '">' + rows + '</div></div>';
       }).join('');
       return '' +
         '<div class="form-module ' + (is39800 && mi === 0 ? 'rose-bg' : '') + '">' +

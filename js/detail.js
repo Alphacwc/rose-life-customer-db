@@ -36,6 +36,10 @@ const DetailPage = (function () {
     actions += '<button class="btn btn-outline" onclick="Router.go(\'list\')">返回列表</button>';
     if (canUpgrade && s.courseType !== '39800') actions += '<button class="btn btn-primary" onclick="DetailPage.openUpgrade()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>升单为 39800 系统课</button>';
 
+    // 顶部数据概览（核心跨年指标前置）
+    const ov = DB.getOverview(s);
+    const overviewHtml = ov.has ? renderOverview(ov) : '';
+
     // 分组区块（按模块：已解锁模块全部渲染，锁定模块单独展示）
     const sections = renderModules(s, modIds, editing) + renderLocked(lockedIds, canUpgrade);
 
@@ -59,6 +63,7 @@ const DetailPage = (function () {
             '</div>' +
           '</div>' +
         '</div>' +
+        (overviewHtml ? '<div class="detail-overview">' + overviewHtml + '</div>' : '') +
         '<div class="detail-actions">' + actions + '</div>' +
         sections +
       '</div>';
@@ -91,14 +96,128 @@ const DetailPage = (function () {
     return modIds.map((mid) => {
       const mod = DB.getModule(mid);
       if (!mod) return '';
-      const groupsHtml = mod.groups.map((g) => {
-        const body = '<div class="info-grid">' + g.fields.map((f) =>
-          editing ? editItem(f, s.fields[f.key]) : infoItem(f.label, s.fields[f.key])
-        ).join('') + '</div>';
-        return '<div class="detail-subsection"><div class="subsection-title">' + g.title + '</div>' + body + '</div>';
-      }).join('');
+      const groupsHtml = mod.groups.map((g) => editing ? editGroup(s, g) : viewGroup(s, g)).join('');
       return '<div class="detail-module"><div class="section-title">' + mod.title + '</div>' + groupsHtml + '</div>';
     }).join('');
+  }
+
+  // 查看态：按 group.layout 渲染对照组件（标签一字不改）
+  function viewGroup(s, g) {
+    const title = '<div class="subsection-title">' + g.title + '</div>';
+    let body = '';
+    if (g.layout === 'series') body = viewSeries(s, g);
+    else if (g.layout === 'distribution') body = viewDistribution(s, g);
+    else if (g.layout === 'benchmark') body = viewBenchmark(s, g);
+    else if (g.layout === 'cards') body = viewCards(s, g);
+    else if (g.layout === 'steps') body = viewSteps(s, g);
+    else if (g.layout === 'chain') body = viewChain(s, g);
+    else body = '<div class="info-grid">' + g.fields.map((f) => infoItem(f.label, s.fields[f.key])).join('') + '</div>';
+    return '<div class="detail-subsection">' + title + body + '</div>';
+  }
+
+  // 编辑态：分组输入框（对照组件在编辑时退化为分组输入，保持一致性）
+  function editGroup(s, g) {
+    const title = '<div class="subsection-title">' + g.title + '</div>';
+    const body = '<div class="info-grid">' + g.fields.map((f) => editItem(f, s.fields[f.key])).join('') + '</div>';
+    return '<div class="detail-subsection">' + title + body + '</div>';
+  }
+
+  // 时间序列：同维度字段聚成一组迷你柱（如 业绩 / 利润 / 到店）
+  function viewSeries(s, g) {
+    const bySeries = {};
+    g.fields.forEach((f) => { const k = f.series || '__plain__'; (bySeries[k] = bySeries[k] || []).push(f); });
+    return Object.keys(bySeries).map((sk) => {
+      if (sk === '__plain__') return '<div class="info-grid">' + bySeries[sk].map((f) => infoItem(f.label, s.fields[f.key])).join('') + '</div>';
+      const fs = bySeries[sk];
+      const nums = fs.map((f) => parseFloat(s.fields[f.key])).filter((n) => !isNaN(n));
+      const max = nums.length ? Math.max.apply(null, nums) : 0;
+      const bars = fs.map((f) => {
+        const v = s.fields[f.key];
+        const num = parseFloat(v);
+        const pct = (!isNaN(num) && max > 0) ? Math.max(4, Math.round((num / max) * 100)) : 0;
+        return '<div class="cmp-bar-row"><span class="cmp-bar-label">' + f.label + '</span>' +
+          '<div class="cmp-bar-track"><div class="cmp-bar-fill" style="width:' + pct + '%"></div></div>' +
+          '<span class="cmp-bar-val">' + (v == null || v === '' ? '-' : escapeHtml(String(v))) + '</span></div>';
+      }).join('');
+      return '<div class="cmp-series"><div class="cmp-series-cap">' + sk + '</div>' + bars + '</div>';
+    }).join('');
+  }
+
+  // 层级分布：同档位字段聚成一条比例分布条（如 客户盘点 6 档）
+  function viewDistribution(s, g) {
+    const dist = g.fields.filter((f) => f.dist);
+    if (!dist.length) return '<div class="info-grid">' + g.fields.map((f) => infoItem(f.label, s.fields[f.key])).join('') + '</div>';
+    const nums = dist.map((f) => parseFloat(s.fields[f.key])).filter((n) => !isNaN(n));
+    const total = nums.reduce((a, b) => a + b, 0);
+    if (total <= 0) return '<div class="info-grid">' + dist.map((f) => infoItem(f.label, s.fields[f.key])).join('') + '</div>';
+    const segs = dist.map((f, i) => {
+      const v = parseFloat(s.fields[f.key]) || 0;
+      const pct = Math.round((v / total) * 100);
+      return '<div class="cmp-dist-seg" style="width:' + pct + '%;background:' + cmpDistColor(i, dist.length) + '" title="' + f.label + '：' + v + '"></div>';
+    }).join('');
+    const legend = dist.map((f) => {
+      const v = s.fields[f.key];
+      return '<span class="cmp-dist-legend"><i style="background:' + cmpDistColor(dist.indexOf(f), dist.length) + '"></i>' + f.label.replace(/^.*— /, '') + ' ' + (v || 0) + '</span>';
+    }).join('');
+    return '<div class="cmp-dist"><div class="cmp-dist-bar">' + segs + '</div><div class="cmp-dist-legend-wrap">' + legend + '</div></div>';
+  }
+
+  function cmpDistColor(i, n) {
+    const ramp = ['#6B1F2A', '#8C3A3E', '#A8585A', '#C38583', '#D9B1AC', '#EBD4CF', '#F3E2DD'];
+    return ramp[i % ramp.length];
+  }
+
+  // 对标/强弱：左右双栏对照卡（如 核心优势 vs 现存弱点）
+  function viewBenchmark(s, g) {
+    const cards = g.fields.map((f) => {
+      const v = s.fields[f.key];
+      return '<div class="cmp-bench-card"><div class="cmp-bench-title">' + f.label + '</div><div class="cmp-bench-body">' + (v == null || v === '' ? '<span class="muted">-</span>' : escapeHtml(String(v))) + '</div></div>';
+    }).join('');
+    return '<div class="cmp-benchmark">' + cards + '</div>';
+  }
+
+  // 卡片簇：并列小卡（如 当前状态 / 最大痛点 / 升单三维 / 资源盘点）
+  function viewCards(s, g) {
+    const cards = g.fields.map((f) => {
+      const v = s.fields[f.key];
+      return '<div class="cmp-card"><div class="cmp-card-label">' + f.label + '</div><div class="cmp-card-val">' + (v == null || v === '' ? '<span class="muted">-</span>' : escapeHtml(String(v))) + '</div></div>';
+    }).join('');
+    return '<div class="cmp-cards">' + cards + '</div>';
+  }
+
+  // 学习轨迹：Day1-4 横向步骤条
+  function viewSteps(s, g) {
+    const steps = g.fields.map((f, i) => {
+      const v = s.fields[f.key];
+      return '<div class="cmp-step"><div class="cmp-step-dot">' + (i + 1) + '</div><div class="cmp-step-label">' + f.label + '</div><div class="cmp-step-val">' + (v == null || v === '' ? '<span class="muted">-</span>' : escapeHtml(String(v))) + '</div></div>';
+    }).join('');
+    return '<div class="cmp-steps">' + steps + '</div>';
+  }
+
+  // 过程链：动作→问题→结果→需求 纵向流向
+  function viewChain(s, g) {
+    const items = g.fields.map((f) => {
+      const v = s.fields[f.key];
+      return '<div class="cmp-chain-item"><div class="cmp-chain-label">' + f.label + '</div><div class="cmp-chain-val">' + (v == null || v === '' ? '<span class="muted">-</span>' : escapeHtml(String(v))) + '</div></div>';
+    }).join('');
+    return '<div class="cmp-chain">' + items + '</div>';
+  }
+
+  // 顶部「数据概览」：核心跨年指标前置
+  function renderOverview(ov) {
+    const series = ov.series.map((sr) => {
+      const bars = sr.items.map((it) => {
+        const num = parseFloat(it.value);
+        const pct = (!isNaN(num) && sr.max > 0) ? Math.max(4, Math.round((num / sr.max) * 100)) : 0;
+        const lab = it.label.replace(/年(业绩|利润)/, '');
+        return '<div class="ov-bar-row"><span class="ov-bar-label">' + lab + '</span>' +
+          '<div class="ov-bar-track"><div class="ov-bar-fill" style="width:' + pct + '%"></div></div>' +
+          '<span class="ov-bar-val">' + (it.value == null || it.value === '' ? '-' : escapeHtml(String(it.value))) + '</span></div>';
+      }).join('');
+      return '<div class="ov-series"><div class="ov-series-cap">' + sr.label + '</div>' + bars + '</div>';
+    }).join('');
+    const stats = ov.stats.map((st) => '<div class="ov-stat"><div class="ov-stat-val">' + (st.value == null || st.value === '' || st.value === '-' ? '-' : escapeHtml(String(st.value))) + '</div><div class="ov-stat-label">' + st.label + '</div></div>').join('');
+    return '<div class="overview-strip"><div class="ov-series-wrap">' + series + '</div><div class="ov-stats">' + stats + '</div></div>';
   }
 
   // 渲染被锁定的模块（5980 课程尚不可见的 39800 模块）

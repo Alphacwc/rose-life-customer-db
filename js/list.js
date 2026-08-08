@@ -87,7 +87,7 @@ const ListPage = (function () {
         '<div class="data-table-wrapper"><table class="data-table" id="student-table">' +
           '<thead><tr>' + tb.checkCol +
             '<th>序号</th><th>加微信时间</th><th>姓名</th><th>微信号</th>' +
-            '<th>顾客等级</th><th>成交金额</th><th>上课时间</th><th>课程类型</th><th>老带新</th>' +
+            '<th>顾客等级</th><th>成交金额</th><th>上课时间</th><th>课程类型</th><th>老带新</th><th>三年业绩趋势</th>' +
           '</tr></thead><tbody id="table-body"></tbody></table></div>' +
         '<div class="pagination" id="pagination"></div>' +
       '</div>';
@@ -114,7 +114,7 @@ const ListPage = (function () {
     const pageItems = list.slice(start, start + state.pageSize);
 
     if (pageItems.length === 0) {
-      const cols = canDelete ? 10 : 9;
+      const cols = canDelete ? 11 : 10;
       tbody.innerHTML = '<tr class="empty-row"><td colspan="' + cols + '">暂无匹配的学员数据</td></tr>';
     } else {
       tbody.innerHTML = pageItems.map((s, i) => {
@@ -132,6 +132,7 @@ const ListPage = (function () {
           '<td>' + (s.classDate || '-') + '</td>' +
           '<td><span class="tag ' + courseTag + '">' + s.courseType + ' 课程</span></td>' +
           '<td>' + (s.referrer || '-') + '</td>' +
+          '<td class="cell-trend">' + renderTrend(s) + '</td>' +
         '</tr>';
       }).join('');
     }
@@ -184,6 +185,21 @@ const ListPage = (function () {
 
   function resetState() {
     state = { keyword: '', level: '', dealStatus: '', page: 1, pageSize: 8, selected: new Set() };
+  }
+
+  // 列表行内「三年业绩」迷你趋势条（平行数据在列表层即见对比；5980 学员无该字段显示占位）
+  function renderTrend(s) {
+    const ov = DB.getOverview(s);
+    const perf = ov.series && ov.series[0];
+    if (!perf || !perf.items.some((it) => it.value !== '' && it.value != null)) return '<span class="muted">—</span>';
+    const max = perf.max || 1;
+    const bars = perf.items.map((it) => {
+      const num = parseFloat(it.value);
+      const pct = (!isNaN(num) && num > 0) ? Math.max(10, Math.round((num / max) * 100)) : 2;
+      const lab = it.label.replace(/年(业绩|利润)?/, '');
+      return '<span class="lst-bar" style="height:' + pct + '%" title="' + it.label + '：' + (it.value || '') + '">' + (lab.length <= 2 ? '<i>' + lab + '</i>' : '') + '</span>';
+    }).join('');
+    return '<div class="lst-trend" aria-label="三年业绩趋势">' + bars + '</div>';
   }
 
   return { render, renderTable, gotoPage, onCheck, toggleAll, batchDelete, resetState, getFiltered: () => filtered() };

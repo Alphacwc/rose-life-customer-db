@@ -681,6 +681,80 @@ select.form-input { cursor: pointer; }
   .mod-map-grid { grid-template-columns: 1fr; }
 }
 
+/* ========== 数据概览条 ========== */
+.detail-overview { margin-bottom: var(--space-xl); }
+.overview-strip {
+  display: flex; gap: var(--space-xl); align-items: stretch; flex-wrap: wrap;
+  background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--primary);
+  border-radius: var(--radius-xl); padding: var(--space-lg) var(--space-xl);
+}
+.ov-series-wrap { display: flex; gap: var(--space-xl); flex-wrap: wrap; flex: 1; min-width: 280px; }
+.ov-series { min-width: 200px; }
+.ov-series-cap { font-size: 12px; font-weight: 600; color: var(--primary); margin-bottom: 8px; letter-spacing: 0.5px; }
+.ov-bar-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.ov-bar-label { font-size: 12px; color: var(--text-secondary); width: 40px; flex-shrink: 0; }
+.ov-bar-track { flex: 1; height: 12px; background: #EDE0D9; border-radius: 999px; overflow: hidden; min-width: 80px; }
+.ov-bar-fill { height: 100%; background: var(--primary); border-radius: 999px; }
+.ov-bar-val { font-size: 12px; font-weight: 500; color: var(--text-primary); width: 56px; text-align: right; flex-shrink: 0; }
+.ov-stats { display: flex; gap: var(--space-lg); align-items: center; border-left: 1px solid var(--border); padding-left: var(--space-xl); }
+.ov-stat { text-align: center; }
+.ov-stat-val { font-size: 22px; font-weight: 500; color: var(--primary); line-height: 1.1; }
+.ov-stat-label { font-size: 11px; color: var(--text-tertiary); margin-top: 2px; }
+
+/* ========== 对照组件 ========== */
+.muted { color: var(--text-tertiary); }
+.cmp-series { margin-bottom: var(--space-md); }
+.cmp-series:last-child { margin-bottom: 0; }
+.cmp-series-cap { font-size: 12px; font-weight: 600; color: var(--primary); margin-bottom: 6px; letter-spacing: 0.5px; }
+.cmp-bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.cmp-bar-label { font-size: 12px; color: var(--text-secondary); width: 92px; flex-shrink: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmp-bar-track { flex: 1; height: 14px; background: #EDE0D9; border-radius: 4px; overflow: hidden; min-width: 60px; }
+.cmp-bar-fill { height: 100%; background: var(--primary); border-radius: 4px; }
+.cmp-bar-val { font-size: 13px; font-weight: 500; color: var(--text-primary); width: 64px; text-align: right; flex-shrink: 0; }
+
+.cmp-dist { margin-top: 2px; }
+.cmp-dist-bar { display: flex; height: 22px; border-radius: 6px; overflow: hidden; }
+.cmp-dist-seg { height: 100%; }
+.cmp-dist-legend-wrap { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 8px; }
+.cmp-dist-legend { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--text-secondary); }
+.cmp-dist-legend i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+
+.cmp-benchmark { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-md); }
+.cmp-bench-card { background: var(--background); border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-md); }
+.cmp-bench-title { font-size: 12px; font-weight: 600; color: var(--primary); margin-bottom: 6px; }
+.cmp-bench-body { font-size: 13px; color: var(--text-primary); line-height: 1.6; white-space: pre-wrap; }
+
+.cmp-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--space-md); }
+.cmp-card { background: var(--background); border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-md); }
+.cmp-card-label { font-size: 12px; color: var(--text-tertiary); margin-bottom: 4px; }
+.cmp-card-val { font-size: 13px; color: var(--text-primary); line-height: 1.6; white-space: pre-wrap; }
+
+.cmp-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-sm); }
+.cmp-step { background: var(--background); border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-md); }
+.cmp-step-dot { width: 24px; height: 24px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 12px; display: flex; align-items: center; justify-content: center; margin-bottom: 8px; }
+.cmp-step-label { font-size: 11.5px; color: var(--text-secondary); margin-bottom: 4px; }
+.cmp-step-val { font-size: 13px; color: var(--text-primary); line-height: 1.6; white-space: pre-wrap; }
+
+.cmp-chain { display: flex; flex-direction: column; }
+.cmp-chain-item { position: relative; padding: 0 0 var(--space-md) var(--space-lg); border-left: 2px solid var(--border); }
+.cmp-chain-item:last-child { border-left-color: transparent; padding-bottom: 0; }
+.cmp-chain-item::before { content: ''; position: absolute; left: -5px; top: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); }
+.cmp-chain-label { font-size: 12px; font-weight: 600; color: var(--primary); margin-bottom: 3px; }
+.cmp-chain-val { font-size: 13px; color: var(--text-primary); line-height: 1.6; white-space: pre-wrap; }
+
+@media (max-width: 768px) {
+  .ov-stats { border-left: none; padding-left: 0; border-top: 1px solid var(--border); padding-top: var(--space-lg); width: 100%; justify-content: flex-start; }
+  .cmp-benchmark { grid-template-columns: 1fr; }
+  .cmp-steps { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* ========== 列表行内迷你趋势 ========== */
+.cell-trend { text-align: center; vertical-align: middle; }
+.lst-trend { display: inline-flex; align-items: flex-end; gap: 3px; height: 28px; }
+.lst-bar { width: 9px; min-height: 2px; background: var(--primary); border-radius: 2px 2px 0 0; opacity: 0.85; position: relative; display: inline-flex; align-items: flex-start; justify-content: center; }
+.lst-bar i { font-style: normal; font-size: 9px; line-height: 1; color: var(--text-tertiary); transform: translateY(-11px); }
+.lst-bar:hover { opacity: 1; }
+
 /* ========== Scrollbar ========== */
 ::-webkit-scrollbar { width: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }

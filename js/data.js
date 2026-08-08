@@ -33,7 +33,7 @@ const DB = (function () {
           { key: 'm1_amount', label: '成交金额', type: 'number' },
           { key: 'm1_classDate', label: '上课时间', type: 'date' },
         ]},
-        { title: '升单', fields: [
+        { title: '升单', layout: 'cards', fields: [
           { key: 'm1_upg_time', label: '升单 — 时间', type: 'text', aliases: ['时间', '升单时间', '升单-时间'] },
           { key: 'm1_upg_plan', label: '升单 — 方案', type: 'textarea', aliases: ['方案', '升单方案', '升单-方案'] },
           { key: 'm1_upg_tutor', label: '升单 — 助教', type: 'text', aliases: ['助教', '升单助教', '升单-助教'] },
@@ -49,7 +49,7 @@ const DB = (function () {
           { key: 'm2_name', label: '姓名', type: 'text', nameField: true },
           { key: 'm2_city', label: '城市', type: 'text' },
         ]},
-        { title: '门店布局', fields: [
+        { title: '门店布局', layout: 'cards', fields: [
           { key: 'm2_area', label: '门店布局 — 面积', type: 'text', aliases: ['面积', '门店布局面积'] },
           { key: 'm2_rooms', label: '门店布局 — 房间数', type: 'text', aliases: ['房间数', '门店布局房间数'] },
         ]},
@@ -58,25 +58,25 @@ const DB = (function () {
           { key: 'm2_decor', label: '装修/转型', type: 'text' },
           { key: 'm2_team', label: '团队人数', type: 'text' },
         ]},
-        { title: '近三年数据盘点', fields: [
+        { title: '近三年数据盘点', layout: 'series', fields: [
           { key: 'm2_dates', label: '近三年数据盘点 — 日期', type: 'text', aliases: ['日期', '近三年日期'] },
-          { key: 'm2_perf', label: '近三年数据盘点 — 业绩', type: 'text', aliases: ['业绩', '近三年业绩'] },
-          { key: 'm2_profit', label: '近三年数据盘点 — 利润', type: 'text', aliases: ['利润', '近三年利润'] },
+          { key: 'm2_perf', label: '近三年数据盘点 — 业绩', type: 'text', aliases: ['业绩', '近三年业绩'], series: '业绩' },
+          { key: 'm2_profit', label: '近三年数据盘点 — 利润', type: 'text', aliases: ['利润', '近三年利润'], series: '利润' },
         ]},
-        { title: '客户盘点', fields: [
-          { key: 'm2_totalCust', label: '客户盘点 — 顾客总数', type: 'text', aliases: ['顾客总数', '客户盘点顾客总数'] },
-          { key: 'm2_visit', label: '客户盘点 — 今年到店人数', type: 'text', aliases: ['今年到店人数'] },
-          { key: 'm2_cs5k', label: '客户盘点 — 5000-1万', type: 'text', aliases: ['5000-1万'] },
-          { key: 'm2_cs2w', label: '客户盘点 — 2万', type: 'text', aliases: ['2万'] },
-          { key: 'm2_cs5w', label: '客户盘点 — 5万以上', type: 'text', aliases: ['5万以上'] },
-          { key: 'm2_bigCust', label: '客户盘点 — 大客户', type: 'text', aliases: ['大客户'] },
+        { title: '客户盘点', layout: 'distribution', fields: [
+          { key: 'm2_totalCust', label: '客户盘点 — 顾客总数', type: 'text', aliases: ['顾客总数', '客户盘点顾客总数'], dist: true },
+          { key: 'm2_visit', label: '客户盘点 — 今年到店人数', type: 'text', aliases: ['今年到店人数'], dist: true },
+          { key: 'm2_cs5k', label: '客户盘点 — 5000-1万', type: 'text', aliases: ['5000-1万'], dist: true },
+          { key: 'm2_cs2w', label: '客户盘点 — 2万', type: 'text', aliases: ['2万'], dist: true },
+          { key: 'm2_cs5w', label: '客户盘点 — 5万以上', type: 'text', aliases: ['5万以上'], dist: true },
+          { key: 'm2_bigCust', label: '客户盘点 — 大客户', type: 'text', aliases: ['大客户'], dist: true },
         ]},
       ],
     },
     m3: {
       id: 'm3', sheet: '课程中', title: '课程中', courseMin: '5980',
       groups: [
-        { title: '顾客每日总结表', fields: [
+        { title: '顾客每日总结表', layout: 'cards', fields: [
           { key: 'm3_name', label: '顾客姓名', type: 'text', nameField: true },
           { key: 'm3_learn1', label: '今天我学到了（几点收获）①', type: 'textarea' },
           { key: 'm3_learn2', label: '今天我学到了（几点收获）②', type: 'textarea' },
@@ -93,22 +93,22 @@ const DB = (function () {
           { key: 'm4_seq', label: '序号', type: 'text' },
           { key: 'm4_name', label: '姓名', type: 'text', nameField: true },
         ]},
-        { title: '当前状态', fields: [
+        { title: '当前状态', layout: 'cards', fields: [
           { key: 'm4_state_high', label: '当前状态 — 高意向', type: 'text', aliases: ['高意向'] },
           { key: 'm4_state_consider', label: '当前状态 — 认可但考虑', type: 'text', aliases: ['认可但考虑'] },
           { key: 'm4_state_none', label: '当前状态 — 暂无需求', type: 'text', aliases: ['暂无需求'] },
         ]},
-        { title: '最大痛点', fields: [
+        { title: '最大痛点', layout: 'cards', fields: [
           { key: 'm4_pain_space', label: '最大痛点 — 空间', type: 'text', aliases: ['空间'] },
           { key: 'm4_pain_team', label: '最大痛点 — 团队', type: 'text', aliases: ['团队'] },
           { key: 'm4_pain_customer', label: '最大痛点 — 客户', type: 'text', aliases: ['客户'] },
           { key: 'm4_pain_profit', label: '最大痛点 — 盈利', type: 'text', aliases: ['盈利'] },
         ]},
-        { title: '今日触达', fields: [
+        { title: '今日触达', layout: 'cards', fields: [
           { key: 'm4_touch_talk', label: '今日触达 — 聊了什么', type: 'textarea', aliases: ['聊了什么'] },
           { key: 'm4_touch_feedback', label: '今日触达 — 客户反馈', type: 'textarea', aliases: ['客户反馈'] },
         ]},
-        { title: '明日动作', fields: [
+        { title: '明日动作', layout: 'cards', fields: [
           { key: 'm4_act_link', label: '明日动作 — 继续链接', type: 'textarea', aliases: ['继续链接'] },
           { key: 'm4_act_teacher', label: '明日动作 — 安排老师沟通', type: 'textarea', aliases: ['安排老师沟通'] },
           { key: 'm4_act_follow', label: '明日动作 — 重点跟进', type: 'textarea', aliases: ['重点跟进'] },
@@ -121,32 +121,32 @@ const DB = (function () {
         { title: '学员信息', fields: [
           { key: 'm5_name', label: '顾客姓名', type: 'text', required: true, nameField: true },
         ]},
-        { title: '门店基础经营数据', fields: [
-          { key: 'm5_perf2024', label: '2024年业绩', type: 'text' },
-          { key: 'm5_profit2024', label: '2024年利润', type: 'text' },
-          { key: 'm5_perf2025', label: '2025年业绩', type: 'text' },
-          { key: 'm5_profit2025', label: '2025年利润', type: 'text' },
-          { key: 'm5_perf2026', label: '2026年业绩', type: 'text' },
-          { key: 'm5_profit2026', label: '2026年利润', type: 'text' },
+        { title: '门店基础经营数据', layout: 'series', fields: [
+          { key: 'm5_perf2024', label: '2024年业绩', type: 'text', series: '业绩' },
+          { key: 'm5_profit2024', label: '2024年利润', type: 'text', series: '利润' },
+          { key: 'm5_perf2025', label: '2025年业绩', type: 'text', series: '业绩' },
+          { key: 'm5_profit2025', label: '2025年利润', type: 'text', series: '利润' },
+          { key: 'm5_perf2026', label: '2026年业绩', type: 'text', series: '业绩' },
+          { key: 'm5_profit2026', label: '2026年利润', type: 'text', series: '利润' },
         ]},
-        { title: '顾客资产盘点', fields: [
-          { key: 'm5_totalCustomers', label: '门店总顾客数量', type: 'text' },
-          { key: 'm5_visit2025', label: '2025年到店顾客总数', type: 'text' },
-          { key: 'm5_visit2026', label: '2026年至今到店顾客总数', type: 'text' },
-          { key: 'm5_cs5k_1w', label: '年消费5000-1万元人数', type: 'text' },
-          { key: 'm5_cs2w_plus', label: '年消费2万元以上人数', type: 'text' },
-          { key: 'm5_bigSpender', label: '特殊大消费顾客', type: 'text' },
+        { title: '顾客资产盘点', layout: 'distribution', fields: [
+          { key: 'm5_totalCustomers', label: '门店总顾客数量', type: 'text', dist: true },
+          { key: 'm5_visit2025', label: '2025年到店顾客总数', type: 'text', dist: true },
+          { key: 'm5_visit2026', label: '2026年至今到店顾客总数', type: 'text', dist: true },
+          { key: 'm5_cs5k_1w', label: '年消费5000-1万元人数', type: 'text', dist: true },
+          { key: 'm5_cs2w_plus', label: '年消费2万元以上人数', type: 'text', dist: true },
+          { key: 'm5_bigSpender', label: '特殊大消费顾客', type: 'text', dist: true },
           { key: 'm5_annualAvg', label: '单人年均消费', type: 'text' },
         ]},
         { title: '门店项目与团队盘点', fields: [
           { key: 'm5_mainProject', label: '门店主营项目品牌/核心项目', type: 'text' },
           { key: 'm5_teamSize', label: '团队总人数', type: 'text' },
         ]},
-        { title: '门店优劣势分析', fields: [
+        { title: '门店优劣势分析', layout: 'benchmark', fields: [
           { key: 'm5_strength', label: '门店核心优势', type: 'textarea' },
           { key: 'm5_weakness', label: '门店现存弱点', type: 'textarea' },
         ]},
-        { title: '顾客与行业头部调研', fields: [
+        { title: '顾客与行业头部调研', layout: 'cards', fields: [
           { key: 'm5_lackCustomers', label: '门店目前缺客数量', type: 'text' },
           { key: 'm5_wantType', label: '想要引进的顾客类型', type: 'text' },
           { key: 'm5_localTop', label: '当地美业头部门店', type: 'text' },
@@ -154,7 +154,7 @@ const DB = (function () {
           { key: 'm5_herWeakness', label: '她的门店弱势', type: 'textarea' },
           { key: 'm5_herProfit', label: '她的核心利润板块', type: 'textarea' },
         ]},
-        { title: '全域资源盘点', fields: [
+        { title: '全域资源盘点', layout: 'cards', fields: [
           { key: 'm5_resFriend', label: '朋友圈优质资源（职业/行业）', type: 'textarea' },
           { key: 'm5_resRelatives', label: '有生意资源的亲友（职业/行业）', type: 'textarea' },
           { key: 'm5_resCore', label: '高度认可你的核心顾客（职业/行业）', type: 'textarea' },
@@ -181,13 +181,13 @@ const DB = (function () {
           { key: 'm6_name', label: '姓名', type: 'text', nameField: true },
           { key: 'm6_painpoint', label: '目前经营卡点', type: 'textarea' },
         ]},
-        { title: '课程收获', fields: [
+        { title: '课程收获', layout: 'steps', fields: [
           { key: 'm6_gain1', label: '课程收获 — Day1', type: 'textarea', aliases: ['Day1'] },
           { key: 'm6_gain2', label: '课程收获 — Day2', type: 'textarea', aliases: ['Day2'] },
           { key: 'm6_gain3', label: '课程收获 — Day3', type: 'textarea', aliases: ['Day3'] },
           { key: 'm6_gain4', label: '课程收获 — Day4', type: 'textarea', aliases: ['Day4'] },
         ]},
-        { title: '作业完成', fields: [
+        { title: '作业完成', layout: 'steps', fields: [
           { key: 'm6_hw1', label: '作业完成 — Day1', type: 'textarea', aliases: ['Day1'] },
           { key: 'm6_hw2', label: '作业完成 — Day2', type: 'textarea', aliases: ['Day2'] },
           { key: 'm6_hw3', label: '作业完成 — Day3', type: 'textarea', aliases: ['Day3'] },
@@ -202,7 +202,7 @@ const DB = (function () {
     m7: {
       id: 'm7', sheet: '课后回访', title: '课后回访', courseMin: '39800',
       groups: [
-        { title: '学员课后回访', fields: [
+        { title: '学员课后回访', layout: 'chain', fields: [
           { key: 'm7_name', label: '顾客姓名', type: 'text', nameField: true },
           { key: 'm7_date', label: '回访日期', type: 'date' },
           { key: 'm7_done', label: '客户完成动作', type: 'textarea' },
@@ -216,6 +216,18 @@ const DB = (function () {
   };
 
   const MODULE_IDS = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7'];
+
+  // 详情页「数据概览」顶部条：核心跨年指标（仅 39800 模块含这些字段）
+  const OVERVIEW = {
+    series: [
+      { label: '业绩（万元）', keys: ['m5_perf2024', 'm5_perf2025', 'm5_perf2026'] },
+      { label: '利润（万元）', keys: ['m5_profit2024', 'm5_profit2025', 'm5_profit2026'] },
+    ],
+    stats: [
+      { label: '门店总顾客数', key: 'm5_totalCustomers' },
+      { label: '年消费2万+人数', key: 'm5_cs2w_plus' },
+    ],
+  };
 
   // 姓名解析优先级（避免 5980/39800 重名冲突，优先取主表姓名）
   const NAME_PRIORITY = ['m1', 'm5', 'm2', 'm4', 'm6', 'm7', 'm3'];
@@ -679,8 +691,24 @@ const DB = (function () {
     return logs;
   }
 
+  // 顶部「数据概览」取值（仅 39800 模块字段有意义）
+  function getOverview(student) {
+    const f = (student && student.fields) || {};
+    const series = OVERVIEW.series.map((s) => {
+      const items = s.keys.map((k) => ({ key: k, label: keyToLabel(k), value: f[k] }));
+      const nums = items.map((it) => parseFloat(it.value)).filter((n) => !isNaN(n));
+      const max = nums.length ? Math.max.apply(null, nums) : 0;
+      return { label: s.label, items, max };
+    });
+    const stats = OVERVIEW.stats.map((st) => ({ label: st.label, value: (f[st.key] != null && f[st.key] !== '') ? f[st.key] : '-' }));
+    const has = series.some((s) => s.items.some((it) => it.value !== '' && it.value != null))
+      || stats.some((st) => st.value && st.value !== '-');
+    return { series, stats, has };
+  }
+
   return {
     MODULES, KEY, SCHEMAS: MODULES, // 兼容旧引用
+    overview: OVERVIEW, getOverview,
     moduleIds, getModule, moduleBySheet,
     allModuleFields, allFields, resolveField, keyInfo, keyToLabel,
     visibleModuleIds, visibleModuleIdsForCourse, lockedModuleIds,
