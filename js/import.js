@@ -118,6 +118,16 @@ const ImportPage = (function () {
 
   // 从字段中提取每日跟进日志
   function extractLogs(fields) {
+
+  // 检测升单列是否明确标注升级为 39800（如"39800系统"/"升单39800"/"39800"）
+  function detectUpgradeTo39800(fields) {
+    const plan = String(fields.t1_upgrade_plan || '').trim();
+    const time = String(fields.t1_upgrade_time || '').trim();
+    const assistant = String(fields.t1_upgrade_assistant || '').trim();
+    // 任一升单子字段包含 "39800" 即判定为 39800 客户
+    const combined = plan + ' ' + time + ' ' + assistant;
+    return /39800/.test(combined);
+  }
     const logs = [];
     const add = (date, type, content) => {
       const d = fmtExcelDate(date);
@@ -211,13 +221,26 @@ const ImportPage = (function () {
           const hdrIdx = detectHeaderRow(rows);
           if (hdrIdx < 0) return;                       // 该 sheet 无可识别字段，跳过
           const headers = rows[hdrIdx].map((c) => String(c == null ? '' : c).trim());
-          // 二级表头兼容：名称列（姓名/顾客姓名）可能在表头行的上一行（如「系统资料收集」）
+          // 二级表头兼容（1）：名称列可能在表头行上方（如「系统资料收集」的顾客姓名）
           if (hdrIdx > 0) {
             const above = rows[hdrIdx - 1];
             const nameCol = above.findIndex((c) => { const s = norm(c); return s === '姓名' || s === '顾客姓名'; });
             if (nameCol >= 0 && !(headers[nameCol] && norm(headers[nameCol]))) {
               headers[nameCol] = String(above[nameCol] == null ? '' : above[nameCol]).trim();
             }
+          }
+          // 二级表头兼容（2）：合并单元格的子表头在下方行（如「升单」→ 时间/方案/助教）
+          if (ws['!merges'] && hdrIdx + 1 < rows.length) {
+            const subRow = rows[hdrIdx + 1];
+            ws['!merges'].forEach((m) => {
+              if (m.s.r === hdrIdx && m.s.c < m.e.c) {
+                // 水平合并：用下一行的子表头替换
+                for (let c = m.s.c; c <= m.e.c; c++) {
+                  const subVal = String(subRow[c] == null ? '' : subRow[c]).trim();
+                  if (subVal) headers[c] = subVal;
+                }
+              }
+            });
           }
           const { map, keys, unmatched } = resolveKeysAuto(headers);
           if (keys.length === 0) return;               // 表头行未匹配到任何字段
@@ -239,8 +262,11 @@ const ImportPage = (function () {
             });
             if (!nameVal) continue;
             const logs = extractLogs(fields);
+            // 升单自动识别：若「升单」任一子字段含"39800"，自动归为 39800 客户
+            let finalCt = ct;
+            if (ct === '5980' && detectUpgradeTo39800(fields)) finalCt = '39800';
             parsed.push({
-              courseType: ct,
+              courseType: finalCt,
               fields,
               logs,
               matched: Object.keys(map).map((h) => ({ excel: h, field: DB.keyToLabel(map[h]) })),
@@ -335,8 +361,10 @@ const ImportPreview = (function () {
     const rows = parsed.map((s) => {
       const ns = DB.normalize({ courseType: s.courseType, fields: s.fields });
       const courseTag = s.courseType === '39800' ? 'tag-primary' : 'tag-rose';
+      const upgradeHint = (s.fields.t1_upgrade_plan && /39800/.test(String(s.fields.t1_upgrade_plan)))
+        ? '<span style="font-size:11px;color:var(--primary);margin-left:6px;">⟳ 升单识别</span>' : '';
       return '<tr>' +
-        '<td class="cell-name">' + (ns.name || '-') + '</td>' +
+        '<td class="cell-name">' + (ns.name || '-') + upgradeHint + '</td>' +
         '<td><span class="tag ' + courseTag + '">' + s.courseType + ' 课程</span></td>' +
         '<td>' + (ns.level || '-') + '</td>' +
         '<td>' + s.logs.length + ' 条</td>' +
