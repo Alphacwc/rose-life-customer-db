@@ -131,12 +131,13 @@ const DetailPage = (function () {
       const fs = bySeries[sk];
       const nums = fs.map((f) => parseFloat(s.fields[f.key])).filter((n) => !isNaN(n));
       const max = nums.length ? Math.max.apply(null, nums) : 0;
-      const bars = fs.map((f) => {
+      const bars = fs.map((f, idx) => {
         const v = s.fields[f.key];
         const num = parseFloat(v);
         const pct = (!isNaN(num) && max > 0) ? Math.max(4, Math.round((num / max) * 100)) : 0;
+        const cur = idx === fs.length - 1 ? ' is-current' : '';
         return '<div class="cmp-bar-row"><span class="cmp-bar-label">' + f.label + '</span>' +
-          '<div class="cmp-bar-track"><div class="cmp-bar-fill" style="width:' + pct + '%"></div></div>' +
+          '<div class="cmp-bar-track"><div class="cmp-bar-fill' + cur + '" style="width:' + pct + '%"></div></div>' +
           '<span class="cmp-bar-val">' + (v == null || v === '' ? '-' : escapeHtml(String(v))) + '</span></div>';
       }).join('');
       return '<div class="cmp-series"><div class="cmp-series-cap">' + sk + '</div>' + bars + '</div>';
@@ -156,8 +157,9 @@ const DetailPage = (function () {
       return '<div class="cmp-dist-seg" style="width:' + pct + '%;background:' + cmpDistColor(i, dist.length) + '" title="' + f.label + '：' + v + '"></div>';
     }).join('');
     const legend = dist.map((f) => {
-      const v = s.fields[f.key];
-      return '<span class="cmp-dist-legend"><i style="background:' + cmpDistColor(dist.indexOf(f), dist.length) + '"></i>' + f.label.replace(/^.*— /, '') + ' ' + (v || 0) + '</span>';
+      const v = parseFloat(s.fields[f.key]) || 0;
+      const pct = total > 0 ? Math.round((v / total) * 100) : 0;
+      return '<span class="cmp-dist-legend"><i style="background:' + cmpDistColor(dist.indexOf(f), dist.length) + '"></i>' + f.label.replace(/^.*— /, '') + ' ' + v + '（' + pct + '%）</span>';
     }).join('');
     return '<div class="cmp-dist"><div class="cmp-dist-bar">' + segs + '</div><div class="cmp-dist-legend-wrap">' + legend + '</div></div>';
   }
@@ -203,21 +205,23 @@ const DetailPage = (function () {
     return '<div class="cmp-chain">' + items + '</div>';
   }
 
-  // 顶部「数据概览」：核心跨年指标前置
+  // 顶部「数据概览」：核心跨年指标前置（最新年份高亮，便于一眼看增长方向）
   function renderOverview(ov) {
     const series = ov.series.map((sr) => {
-      const bars = sr.items.map((it) => {
+      const bars = sr.items.map((it, idx) => {
         const num = parseFloat(it.value);
         const pct = (!isNaN(num) && sr.max > 0) ? Math.max(4, Math.round((num / sr.max) * 100)) : 0;
-        const lab = it.label.replace(/年(业绩|利润)/, '');
+        const lab = it.short || it.label;
+        const cur = idx === sr.items.length - 1 ? ' is-current' : '';
         return '<div class="ov-bar-row"><span class="ov-bar-label">' + lab + '</span>' +
-          '<div class="ov-bar-track"><div class="ov-bar-fill" style="width:' + pct + '%"></div></div>' +
+          '<div class="ov-bar-track"><div class="ov-bar-fill' + cur + '" style="width:' + pct + '%"></div></div>' +
           '<span class="ov-bar-val">' + (it.value == null || it.value === '' ? '-' : escapeHtml(String(it.value))) + '</span></div>';
       }).join('');
       return '<div class="ov-series"><div class="ov-series-cap">' + sr.label + '</div>' + bars + '</div>';
     }).join('');
     const stats = ov.stats.map((st) => '<div class="ov-stat"><div class="ov-stat-val">' + (st.value == null || st.value === '' || st.value === '-' ? '-' : escapeHtml(String(st.value))) + '</div><div class="ov-stat-label">' + st.label + '</div></div>').join('');
-    return '<div class="overview-strip"><div class="ov-series-wrap">' + series + '</div><div class="ov-stats">' + stats + '</div></div>';
+    const noSeries = ov.series.length === 0 ? ' no-series' : '';
+    return '<div class="overview-strip' + noSeries + '"><div class="ov-series-wrap">' + series + '</div><div class="ov-stats">' + stats + '</div></div>';
   }
 
   // 渲染被锁定的模块（5980 课程尚不可见的 39800 模块）

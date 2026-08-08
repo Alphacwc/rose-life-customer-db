@@ -694,9 +694,13 @@ select.form-input { cursor: pointer; }
 .ov-bar-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 .ov-bar-label { font-size: 12px; color: var(--text-secondary); width: 40px; flex-shrink: 0; }
 .ov-bar-track { flex: 1; height: 12px; background: #EDE0D9; border-radius: 999px; overflow: hidden; min-width: 80px; }
-.ov-bar-fill { height: 100%; background: var(--primary); border-radius: 999px; }
+.ov-bar-fill { height: 100%; background: #C68A86; border-radius: 999px; }
+.ov-bar-fill.is-current { background: var(--primary); }
 .ov-bar-val { font-size: 12px; font-weight: 500; color: var(--text-primary); width: 56px; text-align: right; flex-shrink: 0; }
 .ov-stats { display: flex; gap: var(--space-lg); align-items: center; border-left: 1px solid var(--border); padding-left: var(--space-xl); }
+/* 5980（无跨年序列）：概览条只显示关键指标，撑满整条 */
+.overview-strip.no-series .ov-series-wrap { display: none; }
+.overview-strip.no-series .ov-stats { border-left: none; padding-left: 0; width: 100%; justify-content: flex-start; gap: var(--space-xxl); }
 .ov-stat { text-align: center; }
 .ov-stat-val { font-size: 22px; font-weight: 500; color: var(--primary); line-height: 1.1; }
 .ov-stat-label { font-size: 11px; color: var(--text-tertiary); margin-top: 2px; }
@@ -709,7 +713,8 @@ select.form-input { cursor: pointer; }
 .cmp-bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
 .cmp-bar-label { font-size: 12px; color: var(--text-secondary); width: 92px; flex-shrink: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cmp-bar-track { flex: 1; height: 14px; background: #EDE0D9; border-radius: 4px; overflow: hidden; min-width: 60px; }
-.cmp-bar-fill { height: 100%; background: var(--primary); border-radius: 4px; }
+.cmp-bar-fill { height: 100%; background: #C68A86; border-radius: 4px; }
+.cmp-bar-fill.is-current { background: var(--primary); }
 .cmp-bar-val { font-size: 13px; font-weight: 500; color: var(--text-primary); width: 64px; text-align: right; flex-shrink: 0; }
 
 .cmp-dist { margin-top: 2px; }

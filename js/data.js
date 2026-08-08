@@ -217,18 +217,6 @@ const DB = (function () {
 
   const MODULE_IDS = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7'];
 
-  // 详情页「数据概览」顶部条：核心跨年指标（仅 39800 模块含这些字段）
-  const OVERVIEW = {
-    series: [
-      { label: '业绩（万元）', keys: ['m5_perf2024', 'm5_perf2025', 'm5_perf2026'] },
-      { label: '利润（万元）', keys: ['m5_profit2024', 'm5_profit2025', 'm5_profit2026'] },
-    ],
-    stats: [
-      { label: '门店总顾客数', key: 'm5_totalCustomers' },
-      { label: '年消费2万+人数', key: 'm5_cs2w_plus' },
-    ],
-  };
-
   // 姓名解析优先级（避免 5980/39800 重名冲突，优先取主表姓名）
   const NAME_PRIORITY = ['m1', 'm5', 'm2', 'm4', 'm6', 'm7', 'm3'];
 
@@ -692,23 +680,49 @@ const DB = (function () {
   }
 
   // 顶部「数据概览」取值（仅 39800 模块字段有意义）
+  // 顶部概览：按课程类型给出不同的平行对比视角（字段名均来自表头，不改）
   function getOverview(student) {
     const f = (student && student.fields) || {};
-    const series = OVERVIEW.series.map((s) => {
-      const items = s.keys.map((k) => ({ key: k, label: keyToLabel(k), value: f[k] }));
-      const nums = items.map((it) => parseFloat(it.value)).filter((n) => !isNaN(n));
-      const max = nums.length ? Math.max.apply(null, nums) : 0;
-      return { label: s.label, items, max };
-    });
-    const stats = OVERVIEW.stats.map((st) => ({ label: st.label, value: (f[st.key] != null && f[st.key] !== '') ? f[st.key] : '-' }));
+    const ct = (student && student.courseType) || '5980';
+    const itemOf = (k) => {
+      const label = keyToLabel(k);
+      const yr = (k.match(/(\d{4})/) || [,''])[1];
+      return { key: k, label: label, short: yr || label.replace(/^.*— /, ''), value: f[k] };
+    };
+    let series = [], stats = [];
+    if (ct === '39800') {
+      // 39800：跨年对比（业绩 / 利润 / 到店）——平行数据最密集
+      series = [
+        { label: '业绩（万元）', keys: ['m5_perf2024', 'm5_perf2025', 'm5_perf2026'] },
+        { label: '利润（万元）', keys: ['m5_profit2024', 'm5_profit2025', 'm5_profit2026'] },
+        { label: '到店总数', keys: ['m5_visit2025', 'm5_visit2026'] },
+      ].map((s) => {
+        const items = s.keys.map(itemOf);
+        const nums = items.map((it) => parseFloat(it.value)).filter((n) => !isNaN(n));
+        const max = nums.length ? Math.max.apply(null, nums) : 0;
+        return { label: s.label, items, max };
+      });
+      stats = [
+        { label: '门店总顾客数', key: 'm5_totalCustomers' },
+        { label: '年消费2万+人数', key: 'm5_cs2w_plus' },
+      ];
+    } else {
+      // 5980：无跨年数据，概览聚焦关键成交指标
+      stats = [
+        { label: '成交金额', key: 'm1_amount' },
+        { label: '加微信时间', key: 'm1_wechatDate' },
+        { label: '上课时间', key: 'm1_classDate' },
+      ];
+    }
+    const statsOut = stats.map((st) => ({ label: st.label, value: (f[st.key] != null && f[st.key] !== '') ? f[st.key] : '-' }));
     const has = series.some((s) => s.items.some((it) => it.value !== '' && it.value != null))
-      || stats.some((st) => st.value && st.value !== '-');
-    return { series, stats, has };
+      || statsOut.some((st) => st.value && st.value !== '-');
+    return { series, stats: statsOut, has };
   }
 
   return {
     MODULES, KEY, SCHEMAS: MODULES, // 兼容旧引用
-    overview: OVERVIEW, getOverview,
+    getOverview,
     moduleIds, getModule, moduleBySheet,
     allModuleFields, allFields, resolveField, keyInfo, keyToLabel,
     visibleModuleIds, visibleModuleIdsForCourse, lockedModuleIds,
