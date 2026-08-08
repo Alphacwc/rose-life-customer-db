@@ -21,7 +21,7 @@ const ListPage = (function () {
       list = list.filter((s) =>
         (s.name || '').toLowerCase().includes(kw) ||
         (s.wxid || '').toLowerCase().includes(kw) ||
-        (s.fields && ((s.fields.t1_wxid || '') + (s.fields.t2_name || '')).toLowerCase().includes(kw))
+        (s.fields && ((s.fields.m1_wxid || '') + (s.fields.m2_city || '') + (s.fields.m1_referrer || '')).toLowerCase().includes(kw))
       );
     }
     if (state.level) list = list.filter((s) => s.level === state.level);
@@ -121,7 +121,7 @@ const ListPage = (function () {
         const check = canDelete ? '<td class="col-check"><input type="checkbox" class="row-check" data-id="' + s.id + '" onchange="ListPage.onCheck(this)" ' + (state.selected.has(s.id) ? 'checked' : '') + '></td>' : '';
         const levelTag = s.level === 'A' ? 'tag-primary' : s.level === 'B' ? 'tag-rose' : s.level === 'C' ? 'tag-outline' : 'tag-outline';
         const courseTag = s.courseType === '39800' ? 'tag-primary' : 'tag-rose';
-        const seq = (s.fields && s.fields.t1_seq) ? s.fields.t1_seq : (start + i + 1);
+        const seq = (s.fields && s.fields.m1_seq) ? s.fields.m1_seq : (start + i + 1);
         return '<tr>' + check +
           '<td>' + seq + '</td>' +
           '<td>' + (s.wechatDate || '-') + '</td>' +

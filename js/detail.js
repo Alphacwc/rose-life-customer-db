@@ -21,7 +21,8 @@ const DetailPage = (function () {
     const canEdit = Auth.can('edit');
     const canDelete = Auth.can('delete');
     const canUpgrade = Auth.can('upgrade');
-    const schema = DB.getSchema(s.courseType);
+    const modIds = DB.visibleModuleIds(s);
+    const lockedIds = DB.lockedModuleIds(s);
 
     const levelTag = s.level === 'A' ? 'tag-primary' : s.level === 'B' ? 'tag-rose' : s.level === 'C' ? 'tag-outline' : 'tag-outline';
     const courseTag = s.courseType === '39800' ? 'tag-primary' : 'tag-rose';
@@ -35,16 +36,8 @@ const DetailPage = (function () {
     actions += '<button class="btn btn-outline" onclick="Router.go(\'list\')">返回列表</button>';
     if (canUpgrade && s.courseType !== '39800') actions += '<button class="btn btn-primary" onclick="DetailPage.openUpgrade()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>升单为 39800 系统课</button>';
 
-    // 分组区块
-    const sections = schema.groups.map((g) => {
-      let body;
-      if (editing) {
-        body = '<div class="info-grid">' + g.fields.map((f) => editItem(f, s.fields[f.key])).join('') + '</div>';
-      } else {
-        body = '<div class="info-grid">' + g.fields.map((f) => infoItem(f.label, s.fields[f.key])).join('') + '</div>';
-      }
-      return '<div class="detail-section"><div class="section-title">' + g.title + '</div>' + body + '</div>';
-    }).join('');
+    // 分组区块（按模块：已解锁模块全部渲染，锁定模块单独展示）
+    const sections = renderModules(s, modIds, editing) + renderLocked(lockedIds, canUpgrade);
 
     root.innerHTML = '' +
       '<div class="page-header"><div style="display:flex;align-items:center;gap:12px;">' +
@@ -92,6 +85,37 @@ const DetailPage = (function () {
 
   function escapeHtml(v) { return v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
   function escapeAttr(v) { return v.replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+  // 渲染已解锁模块（每个模块 = 一个 Excel 表，含其全部表头分组）
+  function renderModules(s, modIds, editing) {
+    return modIds.map((mid) => {
+      const mod = DB.getModule(mid);
+      if (!mod) return '';
+      const groupsHtml = mod.groups.map((g) => {
+        const body = '<div class="info-grid">' + g.fields.map((f) =>
+          editing ? editItem(f, s.fields[f.key]) : infoItem(f.label, s.fields[f.key])
+        ).join('') + '</div>';
+        return '<div class="detail-subsection"><div class="subsection-title">' + g.title + '</div>' + body + '</div>';
+      }).join('');
+      return '<div class="detail-module"><div class="section-title">' + mod.title + '</div>' + groupsHtml + '</div>';
+    }).join('');
+  }
+
+  // 渲染被锁定的模块（5980 课程尚不可见的 39800 模块）
+  function renderLocked(lockedIds, canUpgrade) {
+    if (!lockedIds || lockedIds.length === 0) return '';
+    const items = lockedIds.map((mid) => {
+      const mod = DB.getModule(mid);
+      return '<span class="locked-mod-title">' + (mod ? mod.title : mid) + '</span>';
+    }).join('');
+    const btn = canUpgrade
+      ? '<button class="btn btn-primary btn-sm" onclick="DetailPage.openUpgrade()">升级 39800 解锁</button>'
+      : '';
+    return '<div class="module-locked">' +
+      '<div class="locked-head"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>该学员为 5980 课程，以下模块需升级 39800 后录入与查询</div>' +
+      '<div class="locked-list">' + items + '</div>' + btn +
+      '</div>';
+  }
 
   function startEdit() { editing = true; render(currentId); }
   function cancelEdit() { editing = false; render(currentId); }

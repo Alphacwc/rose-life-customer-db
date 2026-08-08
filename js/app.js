@@ -94,21 +94,19 @@
   function addStudent() {
     const name = document.getElementById('add-name').value.trim();
     const wxid = document.getElementById('add-wxid').value.trim();
-    const phone = document.getElementById('add-phone').value.trim();
-    const region = document.getElementById('add-region').value.trim();
+    const city = document.getElementById('add-city').value.trim();
     const courseType = document.getElementById('add-course').value;
     if (!name) { Toast.show('请填写姓名', 'error'); return; }
-    DB.add({
-      name, wxid, phone, courseType, level: 'B', dealStatus: '跟进中',
-      amount: courseType === '39800' ? 39800 : 5980, upgraded: courseType === '39800',
-      city: region, gender: '女', referrer: '-', tags: '', source: '',
-    });
+    // 按模块字段建档：姓名写入 m1/m2（39800 再写 m5），其余留空待补录
+    const fields = { m1_name: name, m1_wxid: wxid, m2_name: name, m2_city: city };
+    if (courseType === '39800') fields.m5_name = name;
+    DB.add(DB.create(courseType, fields));
     Modal.close('add-modal');
     document.getElementById('add-name').value = '';
     document.getElementById('add-wxid').value = '';
-    document.getElementById('add-phone').value = '';
-    document.getElementById('add-region').value = '';
-    Toast.show('学员「' + name + '」已添加', 'success');
+    document.getElementById('add-city').value = '';
+    const modCount = DB.visibleModuleIdsForCourse(courseType).length;
+    Toast.show('学员「' + name + '」已建档，已开通 ' + modCount + ' 个数据模块', 'success');
     ListPage.resetState();
     Router.go('list');
   }

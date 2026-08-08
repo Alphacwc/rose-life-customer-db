@@ -4,36 +4,69 @@
  * 依赖 SheetJS（XLSX）
  * ============================================================ */
 const ExportUtil = (function () {
-  function toRows(list) {
+  // 汇总表（一行一名学员，便于快速浏览）
+  function summaryRows(list) {
     return list.map((s) => ({
       '姓名': s.name || '',
-      '手机号': s.phone || '',
       '微信号': s.wxid || '',
-      '城市': s.city || '',
-      '性别': s.gender || '',
-      '生日': s.birthday || '',
       '课程类型': (s.courseType || '') + ' 课程',
-      '顾客等级': (s.level || '') + '类',
+      '顾客等级': s.level ? (s.level + '类') : '',
       '成交状态': s.dealStatus || '',
-      '来源': s.source || '',
       '成交金额': s.amount || 0,
-      '归属销售': s.owner || '',
-      '标签': s.tags || '',
-      '老带新': s.referrer || '',
-      '备注': s.remark || '',
       '加微信时间': s.wechatDate || '',
       '上课时间': s.classDate || '',
+      '老带新': s.referrer && s.referrer !== '-' ? s.referrer : '',
+      '可见模块数': DB.visibleModuleIds(s).length,
+      '更新时间': s.updatedAt || '',
     }));
+  }
+
+  /**
+   * 每个模块导出为一张工作表，二级表头（第1行分组 / 第2行 Excel 原字段）
+   * 仅导出该模块权限范围内的学员（m5~m7 只含 39800 学员）
+   */
+  function buildModuleSheet(wb, modId, list) {
+    const mod = DB.getModule(modId);
+    const fields = DB.allModuleFields(modId);
+    const rows = list.filter((s) => DB.visibleModuleIds(s).indexOf(modId) >= 0);
+    if (rows.length === 0) return 0;
+
+    const aoa = [fields.map((f) => f.group), fields.map((f) => f.label)];
+    rows.forEach((s) => {
+      aoa.push(fields.map((f) => {
+        const v = (s.fields || {})[f.key];
+        return v == null ? '' : v;
+      }));
+    });
+
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!cols'] = fields.map((f) => ({ wch: Math.min(30, Math.max(10, String(f.label).length + 4)) }));
+    for (let c = 0; c < fields.length; c++) {
+      const g = ws[XLSX.utils.encode_cell({ r: 0, c })];
+      if (g) g.s = { font: { bold: true, color: { rgb: '6B1F2A' }, sz: 10 }, fill: { fgColor: { rgb: 'F5EDEE' } }, alignment: { horizontal: 'center', vertical: 'center' } };
+      const h = ws[XLSX.utils.encode_cell({ r: 1, c })];
+      if (h) h.s = { font: { bold: true, color: { rgb: 'FFFFFF' }, sz: 11 }, fill: { fgColor: { rgb: '6B1F2A' } }, alignment: { horizontal: 'center', vertical: 'center', wrapText: true } };
+    }
+    XLSX.utils.book_append_sheet(wb, ws, mod.sheet.slice(0, 31));
+    return rows.length;
   }
 
   function download(list, filename) {
     if (typeof XLSX === 'undefined') { Toast.show('解析库未加载，无法导出（需联网）', 'error'); return; }
     if (!list || list.length === 0) { Toast.show('没有可导出的数据', 'error'); return; }
-    const ws = XLSX.utils.json_to_sheet(toRows(list));
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, '学员档案');
+
+    // 汇总表
+    const wsSum = XLSX.utils.json_to_sheet(summaryRows(list));
+    wsSum['!cols'] = [{ wch: 12 }, { wch: 18 }, { wch: 12 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 14 }, { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 14 }];
+    XLSX.utils.book_append_sheet(wb, wsSum, '学员汇总');
+
+    // 7 个模块表
+    let sheetCount = 0;
+    DB.moduleIds().forEach((mid) => { if (buildModuleSheet(wb, mid, list) > 0) sheetCount++; });
+
     XLSX.writeFile(wb, filename);
-    Toast.show('已导出 ' + list.length + ' 名学员', 'success');
+    Toast.show('已导出 ' + list.length + ' 名学员 · ' + sheetCount + ' 个模块工作表', 'success');
   }
 
   function exportCurrent() {

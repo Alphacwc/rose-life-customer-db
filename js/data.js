@@ -1,187 +1,331 @@
 /* ============================================================
- * data.js — 数据层（schema 驱动，严格对齐 Excel 表头）
- * 字段展示标签 = Excel 原文字；内部 key = 稳定 id；按 Excel 分组折叠
- * 记录形态：{ id, courseType, name, fields:{key:value}, createdAt, updatedAt }
+ * data.js — 数据层（模块驱动，严格对齐 Excel 表头）
+ * 每个 Excel 工作表 = 一个「模块」(MODULE)，模块含该表全部表头
+ * 字段展示标签 = Excel 原文字（合并子表头用「父 — 子」显示）；
+ * 内部 key = 稳定 id（m1_*..m7_*）；别名 aliases 用于导入模糊匹配
+ * 学员记录：{ id, name, courseType, fields:{m1_*:..., m7_*:...}, createdAt, updatedAt }
+ *
+ * 模块权限（按课程类型）：
+ *   courseMin='5980'  → 任何学员都可看/录入（模块 1~4）
+ *   courseMin='39800' → 仅 39800 学员可见（模块 5~7，升级后解锁）
  * 全局对象：DB
  * ============================================================ */
 const DB = (function () {
-  const KEY = 'rose_life_students_v2';
+  const KEY = 'rose_life_students_v3';
 
-  // ---------- 两张目标表的 schema（标签严格 = Excel 原字） ----------
-  const SCHEMAS = {
-    '5980': {
-      label: '5980 顾客登记表',
-      sheetTitle: '客资分析表',
+  /* ---------------- 模块注册表（7 张表 = 7 个模块） ---------------- */
+  const MODULES = {
+    m1: {
+      id: 'm1', sheet: '5980顾客登记表', title: '5980顾客登记表', courseMin: '5980',
       groups: [
-        {
-          title: '顾客登记',
-          fields: [
-            { key: 't1_seq', label: '序号', type: 'number' },
-            { key: 't1_wechatDate', label: '加微信时间', type: 'date' },
-            { key: 't1_wxid', label: '微信号', type: 'text' },
-            { key: 't1_name', label: '姓名', type: 'text', required: true },
-            { key: 't1_comm1', label: '第一次沟通内容（需求/卡点/数据）', type: 'textarea' },
-            { key: 't1_comm2', label: '再次跟进内容（互动方式）资料/参观视频/好评视频', type: 'textarea' },
-          ],
-        },
-        {
-          title: '成交跟进',
-          fields: [
-            { key: 't1_level', label: '顾客等级', type: 'select', options: ['A类客户（高意向）', 'B类客户（认可但犹豫）', 'C类客户（观望）'] },
-            { key: 't1_noreason', label: '未成交原因', type: 'text' },
-            { key: 't1_dealDate', label: '成交时间', type: 'date' },
-            { key: 't1_amount', label: '成交金额', type: 'number' },
-            { key: 't1_classDate', label: '上课时间', type: 'date' },
-          ],
-        },
-        {
-          title: '升单与转介绍',
-          fields: [
-            { key: 't1_upgrade_time', label: '升单 — 时间', type: 'text', aliases: ['时间', '升单时间'] },
-            { key: 't1_upgrade_plan', label: '升单 — 方案', type: 'textarea', aliases: ['方案', '升单方案'] },
-            { key: 't1_upgrade_tutor', label: '升单 — 助教', type: 'text', aliases: ['助教', '升单助教'] },
-            { key: 't1_referrer', label: '老带新', type: 'text' },
-          ],
-        },
+        { title: '顾客登记', fields: [
+          { key: 'm1_seq', label: '序号', type: 'text' },
+          { key: 'm1_wechatDate', label: '加微信时间', type: 'date' },
+          { key: 'm1_wxid', label: '微信号', type: 'text' },
+          { key: 'm1_name', label: '姓名', type: 'text', required: true, nameField: true },
+          { key: 'm1_comm1', label: '第一次沟通内容（需求/卡点/数据）', type: 'textarea' },
+          { key: 'm1_comm2', label: '再次跟进内容（互动方式）资料/参观视频/好评视频', type: 'textarea' },
+        ]},
+        { title: '成交跟进', fields: [
+          { key: 'm1_level', label: '顾客等级', type: 'select', options: ['A类客户（高意向）', 'B类客户（认可但犹豫）', 'C类客户（观望）'] },
+          { key: 'm1_noreason', label: '未成交原因', type: 'text' },
+          { key: 'm1_dealDate', label: '成交时间', type: 'date' },
+          { key: 'm1_amount', label: '成交金额', type: 'number' },
+          { key: 'm1_classDate', label: '上课时间', type: 'date' },
+        ]},
+        { title: '升单', fields: [
+          { key: 'm1_upg_time', label: '升单 — 时间', type: 'text', aliases: ['时间', '升单时间', '升单-时间'] },
+          { key: 'm1_upg_plan', label: '升单 — 方案', type: 'textarea', aliases: ['方案', '升单方案', '升单-方案'] },
+          { key: 'm1_upg_tutor', label: '升单 — 助教', type: 'text', aliases: ['助教', '升单助教', '升单-助教'] },
+          { key: 'm1_referrer', label: '老带新', type: 'text' },
+        ]},
       ],
     },
-    '39800': {
-      label: '39800 系统资料收集',
-      sheetTitle: '磨系统资料收集表',
+    m2: {
+      id: 'm2', sheet: '5980资料收集版本', title: '5980资料收集版本', courseMin: '5980',
       groups: [
-        {
-          title: '学员信息',
-          fields: [
-            { key: 't2_name', label: '顾客姓名', type: 'text', required: true },
-          ],
-        },
-        {
-          title: '门店基础经营数据',
-          fields: [
-            { key: 't2_perf2024', label: '2024年业绩', type: 'text' },
-            { key: 't2_profit2024', label: '2024年利润', type: 'text' },
-            { key: 't2_perf2025', label: '2025年业绩', type: 'text' },
-            { key: 't2_profit2025', label: '2025年利润', type: 'text' },
-            { key: 't2_perf2026', label: '2026年业绩', type: 'text' },
-            { key: 't2_profit2026', label: '2026年利润', type: 'text' },
-          ],
-        },
-        {
-          title: '顾客资产盘点',
-          fields: [
-            { key: 't2_totalCustomers', label: '门店总顾客数量', type: 'text' },
-            { key: 't2_visit2025', label: '2025年到店顾客总数', type: 'text' },
-            { key: 't2_visit2026', label: '2026年至今到店顾客总数', type: 'text' },
-            { key: 't2_cs5k_1w', label: '年消费5000-1万元人数', type: 'text' },
-            { key: 't2_cs2w_plus', label: '年消费2万元以上人数', type: 'text' },
-            { key: 't2_bigSpender', label: '特殊大消费顾客', type: 'text' },
-            { key: 't2_annualAvg', label: '单人年均消费', type: 'text' },
-          ],
-        },
-        {
-          title: '门店项目与团队盘点',
-          fields: [
-            { key: 't2_mainProject', label: '门店主营项目品牌/核心项目', type: 'text' },
-            { key: 't2_teamSize', label: '团队总人数', type: 'text' },
-          ],
-        },
-        {
-          title: '门店优劣势分析',
-          fields: [
-            { key: 't2_strength', label: '门店核心优势', type: 'textarea' },
-            { key: 't2_weakness', label: '门店现存弱点', type: 'textarea' },
-          ],
-        },
-        {
-          title: '顾客与行业头部调研',
-          fields: [
-            { key: 't2_lackCustomers', label: '门店目前缺客数量', type: 'text' },
-            { key: 't2_wantType', label: '想要引进的顾客类型', type: 'text' },
-            { key: 't2_localTop', label: '当地美业头部门店', type: 'text' },
-            { key: 't2_herStrength', label: '她的核心优势', type: 'textarea' },
-            { key: 't2_herWeakness', label: '她的门店弱势', type: 'textarea' },
-            { key: 't2_herProfit', label: '她的核心利润板块', type: 'textarea' },
-          ],
-        },
-        {
-          title: '全域资源盘点',
-          fields: [
-            { key: 't2_resFriend', label: '朋友圈优质资源（职业/行业）', type: 'textarea' },
-            { key: 't2_resRelatives', label: '有生意资源的亲友（职业/行业）', type: 'textarea' },
-            { key: 't2_resCore', label: '高度认可你的核心顾客（职业/行业）', type: 'textarea' },
-            { key: 't2_resNearby', label: '周边3公里女性品类头部门店', type: 'text' },
-            { key: 't2_resHigh', label: '身边高身份圈层人脉（职业/行业）', type: 'textarea' },
-          ],
-        },
-        {
-          title: '个人初心与未来规划',
-          fields: [
-            { key: 't2_futureLife', label: '10年后向往的生活状态', type: 'textarea' },
-            { key: 't2_favorite', label: '最喜欢做的事', type: 'textarea' },
-            { key: 't2_regret', label: '目前最遗憾的事', type: 'textarea' },
-            { key: 't2_growthStory', label: '创始人关键成长故事（从小到大，结婚，入行，关键时期，转折时期所有重要经历）', type: 'textarea' },
-            { key: 't2_futureStore', label: '最期待自己未来门店是什么样的，都有哪一些功能区', type: 'textarea' },
-            { key: 't2_coreCommunity', label: '门店3公里内核心小区，住哪一些人群', type: 'textarea' },
-            { key: 't2_communityHabit', label: '小区住户日常兴趣、生活习惯', type: 'textarea' },
-            { key: 't2_learningNeed', label: '本次学习诉求', type: 'textarea' },
-          ],
-        },
+        { title: '基础信息', fields: [
+          { key: 'm2_seq', label: '序号', type: 'text' },
+          { key: 'm2_name', label: '姓名', type: 'text', nameField: true },
+          { key: 'm2_city', label: '城市', type: 'text' },
+        ]},
+        { title: '门店布局', fields: [
+          { key: 'm2_area', label: '门店布局 — 面积', type: 'text', aliases: ['面积', '门店布局面积'] },
+          { key: 'm2_rooms', label: '门店布局 — 房间数', type: 'text', aliases: ['房间数', '门店布局房间数'] },
+        ]},
+        { title: '经营概况', fields: [
+          { key: 'm2_openYear', label: '开店年份', type: 'text' },
+          { key: 'm2_decor', label: '装修/转型', type: 'text' },
+          { key: 'm2_team', label: '团队人数', type: 'text' },
+        ]},
+        { title: '近三年数据盘点', fields: [
+          { key: 'm2_dates', label: '近三年数据盘点 — 日期', type: 'text', aliases: ['日期', '近三年日期'] },
+          { key: 'm2_perf', label: '近三年数据盘点 — 业绩', type: 'text', aliases: ['业绩', '近三年业绩'] },
+          { key: 'm2_profit', label: '近三年数据盘点 — 利润', type: 'text', aliases: ['利润', '近三年利润'] },
+        ]},
+        { title: '客户盘点', fields: [
+          { key: 'm2_totalCust', label: '客户盘点 — 顾客总数', type: 'text', aliases: ['顾客总数', '客户盘点顾客总数'] },
+          { key: 'm2_visit', label: '客户盘点 — 今年到店人数', type: 'text', aliases: ['今年到店人数'] },
+          { key: 'm2_cs5k', label: '客户盘点 — 5000-1万', type: 'text', aliases: ['5000-1万'] },
+          { key: 'm2_cs2w', label: '客户盘点 — 2万', type: 'text', aliases: ['2万'] },
+          { key: 'm2_cs5w', label: '客户盘点 — 5万以上', type: 'text', aliases: ['5万以上'] },
+          { key: 'm2_bigCust', label: '客户盘点 — 大客户', type: 'text', aliases: ['大客户'] },
+        ]},
+      ],
+    },
+    m3: {
+      id: 'm3', sheet: '课程中', title: '课程中', courseMin: '5980',
+      groups: [
+        { title: '顾客每日总结表', fields: [
+          { key: 'm3_name', label: '顾客姓名', type: 'text', nameField: true },
+          { key: 'm3_learn1', label: '今天我学到了（几点收获）①', type: 'textarea' },
+          { key: 'm3_learn2', label: '今天我学到了（几点收获）②', type: 'textarea' },
+          { key: 'm3_case1', label: '我以前..（以前的案例）①', type: 'textarea' },
+          { key: 'm3_case2', label: '我以前..（以前的案例）②', type: 'textarea' },
+          { key: 'm3_action', label: '所以我要回去落地…(行动）', type: 'textarea' },
+        ]},
+      ],
+    },
+    m4: {
+      id: 'm4', sheet: '课程顾客分析表', title: '课程顾客分析表', courseMin: '5980',
+      groups: [
+        { title: '基础信息', fields: [
+          { key: 'm4_seq', label: '序号', type: 'text' },
+          { key: 'm4_name', label: '姓名', type: 'text', nameField: true },
+        ]},
+        { title: '当前状态', fields: [
+          { key: 'm4_state_high', label: '当前状态 — 高意向', type: 'text', aliases: ['高意向'] },
+          { key: 'm4_state_consider', label: '当前状态 — 认可但考虑', type: 'text', aliases: ['认可但考虑'] },
+          { key: 'm4_state_none', label: '当前状态 — 暂无需求', type: 'text', aliases: ['暂无需求'] },
+        ]},
+        { title: '最大痛点', fields: [
+          { key: 'm4_pain_space', label: '最大痛点 — 空间', type: 'text', aliases: ['空间'] },
+          { key: 'm4_pain_team', label: '最大痛点 — 团队', type: 'text', aliases: ['团队'] },
+          { key: 'm4_pain_customer', label: '最大痛点 — 客户', type: 'text', aliases: ['客户'] },
+          { key: 'm4_pain_profit', label: '最大痛点 — 盈利', type: 'text', aliases: ['盈利'] },
+        ]},
+        { title: '今日触达', fields: [
+          { key: 'm4_touch_talk', label: '今日触达 — 聊了什么', type: 'textarea', aliases: ['聊了什么'] },
+          { key: 'm4_touch_feedback', label: '今日触达 — 客户反馈', type: 'textarea', aliases: ['客户反馈'] },
+        ]},
+        { title: '明日动作', fields: [
+          { key: 'm4_act_link', label: '明日动作 — 继续链接', type: 'textarea', aliases: ['继续链接'] },
+          { key: 'm4_act_teacher', label: '明日动作 — 安排老师沟通', type: 'textarea', aliases: ['安排老师沟通'] },
+          { key: 'm4_act_follow', label: '明日动作 — 重点跟进', type: 'textarea', aliases: ['重点跟进'] },
+        ]},
+      ],
+    },
+    m5: {
+      id: 'm5', sheet: '系统资料收集', title: '系统资料收集', courseMin: '39800',
+      groups: [
+        { title: '学员信息', fields: [
+          { key: 'm5_name', label: '顾客姓名', type: 'text', required: true, nameField: true },
+        ]},
+        { title: '门店基础经营数据', fields: [
+          { key: 'm5_perf2024', label: '2024年业绩', type: 'text' },
+          { key: 'm5_profit2024', label: '2024年利润', type: 'text' },
+          { key: 'm5_perf2025', label: '2025年业绩', type: 'text' },
+          { key: 'm5_profit2025', label: '2025年利润', type: 'text' },
+          { key: 'm5_perf2026', label: '2026年业绩', type: 'text' },
+          { key: 'm5_profit2026', label: '2026年利润', type: 'text' },
+        ]},
+        { title: '顾客资产盘点', fields: [
+          { key: 'm5_totalCustomers', label: '门店总顾客数量', type: 'text' },
+          { key: 'm5_visit2025', label: '2025年到店顾客总数', type: 'text' },
+          { key: 'm5_visit2026', label: '2026年至今到店顾客总数', type: 'text' },
+          { key: 'm5_cs5k_1w', label: '年消费5000-1万元人数', type: 'text' },
+          { key: 'm5_cs2w_plus', label: '年消费2万元以上人数', type: 'text' },
+          { key: 'm5_bigSpender', label: '特殊大消费顾客', type: 'text' },
+          { key: 'm5_annualAvg', label: '单人年均消费', type: 'text' },
+        ]},
+        { title: '门店项目与团队盘点', fields: [
+          { key: 'm5_mainProject', label: '门店主营项目品牌/核心项目', type: 'text' },
+          { key: 'm5_teamSize', label: '团队总人数', type: 'text' },
+        ]},
+        { title: '门店优劣势分析', fields: [
+          { key: 'm5_strength', label: '门店核心优势', type: 'textarea' },
+          { key: 'm5_weakness', label: '门店现存弱点', type: 'textarea' },
+        ]},
+        { title: '顾客与行业头部调研', fields: [
+          { key: 'm5_lackCustomers', label: '门店目前缺客数量', type: 'text' },
+          { key: 'm5_wantType', label: '想要引进的顾客类型', type: 'text' },
+          { key: 'm5_localTop', label: '当地美业头部门店', type: 'text' },
+          { key: 'm5_herStrength', label: '她的核心优势', type: 'textarea' },
+          { key: 'm5_herWeakness', label: '她的门店弱势', type: 'textarea' },
+          { key: 'm5_herProfit', label: '她的核心利润板块', type: 'textarea' },
+        ]},
+        { title: '全域资源盘点', fields: [
+          { key: 'm5_resFriend', label: '朋友圈优质资源（职业/行业）', type: 'textarea' },
+          { key: 'm5_resRelatives', label: '有生意资源的亲友（职业/行业）', type: 'textarea' },
+          { key: 'm5_resCore', label: '高度认可你的核心顾客（职业/行业）', type: 'textarea' },
+          { key: 'm5_resNearby', label: '周边3公里女性品类头部门店', type: 'text' },
+          { key: 'm5_resHigh', label: '身边高身份圈层人脉（职业/行业）', type: 'textarea' },
+        ]},
+        { title: '个人初心与未来规划', fields: [
+          { key: 'm5_futureLife', label: '10年后向往的生活状态', type: 'textarea' },
+          { key: 'm5_favorite', label: '最喜欢做的事', type: 'textarea' },
+          { key: 'm5_regret', label: '目前最遗憾的事', type: 'textarea' },
+          { key: 'm5_growthStory', label: '创始人关键成长故事（从小到大，结婚，入行，关键时期，转折时期所有重要经历）', type: 'textarea' },
+          { key: 'm5_futureStore', label: '最期待自己未来门店是什么样的，都有哪一些功能区', type: 'textarea' },
+          { key: 'm5_coreCommunity', label: '门店3公里内核心小区，住哪一些人群', type: 'textarea' },
+          { key: 'm5_communityHabit', label: '小区住户日常兴趣、生活习惯', type: 'textarea' },
+          { key: 'm5_learningNeed', label: '本次学习诉求', type: 'textarea' },
+        ]},
+      ],
+    },
+    m6: {
+      id: 'm6', sheet: '系统客户分析表', title: '系统客户分析表', courseMin: '39800',
+      groups: [
+        { title: '基础信息', fields: [
+          { key: 'm6_seq', label: '序号', type: 'text' },
+          { key: 'm6_name', label: '姓名', type: 'text', nameField: true },
+          { key: 'm6_painpoint', label: '目前经营卡点', type: 'textarea' },
+        ]},
+        { title: '课程收获', fields: [
+          { key: 'm6_gain1', label: '课程收获 — Day1', type: 'textarea', aliases: ['Day1'] },
+          { key: 'm6_gain2', label: '课程收获 — Day2', type: 'textarea', aliases: ['Day2'] },
+          { key: 'm6_gain3', label: '课程收获 — Day3', type: 'textarea', aliases: ['Day3'] },
+          { key: 'm6_gain4', label: '课程收获 — Day4', type: 'textarea', aliases: ['Day4'] },
+        ]},
+        { title: '作业完成', fields: [
+          { key: 'm6_hw1', label: '作业完成 — Day1', type: 'textarea', aliases: ['Day1'] },
+          { key: 'm6_hw2', label: '作业完成 — Day2', type: 'textarea', aliases: ['Day2'] },
+          { key: 'm6_hw3', label: '作业完成 — Day3', type: 'textarea', aliases: ['Day3'] },
+          { key: 'm6_hw4', label: '作业完成 — Day4', type: 'textarea', aliases: ['Day4'] },
+        ]},
+        { title: '总结', fields: [
+          { key: 'm6_custGain', label: '客户的收获', type: 'textarea' },
+          { key: 'm6_follow', label: '跟进重点', type: 'textarea' },
+        ]},
+      ],
+    },
+    m7: {
+      id: 'm7', sheet: '课后回访', title: '课后回访', courseMin: '39800',
+      groups: [
+        { title: '学员课后回访', fields: [
+          { key: 'm7_name', label: '顾客姓名', type: 'text', nameField: true },
+          { key: 'm7_date', label: '回访日期', type: 'date' },
+          { key: 'm7_done', label: '客户完成动作', type: 'textarea' },
+          { key: 'm7_problem', label: '遇到问题', type: 'textarea' },
+          { key: 'm7_result', label: '拿到结果', type: 'textarea' },
+          { key: 'm7_need', label: '客户需求', type: 'textarea' },
+          { key: 'm7_upgrade', label: '升单', type: 'textarea' },
+        ]},
       ],
     },
   };
 
+  const MODULE_IDS = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7'];
+
+  // 姓名解析优先级（避免 5980/39800 重名冲突，优先取主表姓名）
+  const NAME_PRIORITY = ['m1', 'm5', 'm2', 'm4', 'm6', 'm7', 'm3'];
+
   // ---------- 工具：归一化（去空白/换行，用于表头匹配） ----------
   function norm(s) { return String(s == null ? '' : s).replace(/\s+/g, ''); }
 
-  // 扁平字段列表（含所属 group 标题）
-  function allFields(courseType) {
-    const schema = SCHEMAS[courseType];
-    if (!schema) return [];
+  function getModule(id) { return MODULES[id] || null; }
+  function moduleBySheet(name) {
+    const n = norm(name);
+    for (const id of MODULE_IDS) {
+      if (norm(MODULES[id].sheet) === n) return MODULES[id];
+    }
+    return null;
+  }
+  function moduleIds() { return MODULE_IDS.slice(); }
+
+  // 模块全部字段（扁平，带 group 标题）
+  function allModuleFields(modId) {
+    const mod = MODULES[modId];
+    if (!mod) return [];
     const out = [];
-    schema.groups.forEach((g) => g.fields.forEach((f) => out.push(Object.assign({ group: g.title }, f))));
+    mod.groups.forEach((g) => g.fields.forEach((f) => out.push(Object.assign({ group: g.title, modId }, f))));
     return out;
   }
 
-  // 字段标签/别名 -> key（按 courseType 查找）
-  function fieldKeyByLabel(courseType, label) {
-    const n = norm(label);
-    if (!n) return null;
-    const fields = allFields(courseType);
-    for (const f of fields) {
-      if (norm(f.label) === n) return f.key;
-      if (f.aliases && f.aliases.some((a) => norm(a) === n)) return f.key;
+  // 全部模块全部字段（用于导入全局匹配 / 模板）
+  function allFields() {
+    let out = [];
+    MODULE_IDS.forEach((id) => { out = out.concat(allModuleFields(id)); });
+    return out;
+  }
+
+  // 由 Excel 表头（任意）查找所属模块与 key（全局搜索，精确 label 或 alias）
+  function resolveField(header) {
+    const h = norm(header);
+    if (!h) return null;
+    for (const id of MODULE_IDS) {
+      for (const f of allModuleFields(id)) {
+        if (norm(f.label) === h) return { modId: id, key: f.key, field: f };
+        if (f.aliases && f.aliases.some((a) => norm(a) === h)) return { modId: id, key: f.key, field: f };
+      }
+    }
+    return null;
+  }
+
+  // key -> { modId, field }
+  function keyInfo(key) {
+    for (const id of MODULE_IDS) {
+      const f = allModuleFields(id).find((x) => x.key === key);
+      if (f) return { modId: id, field: f };
     }
     return null;
   }
 
   function keyToLabel(key) {
-    for (const ct of ['5980', '39800']) {
-      const f = allFields(ct).find((x) => x.key === key);
-      if (f) return f.label;
-    }
-    return key;
+    const info = keyInfo(key);
+    return info ? info.field.label : key;
   }
 
-  function blankFields(courseType) {
+  // 某课程类型可见的模块（录入/查询权限）
+  function visibleModuleIdsForCourse(courseType) {
+    const ct = courseType === '39800' ? '39800' : '5980';
+    return MODULE_IDS.filter((id) => MODULES[id].courseMin === '5980' || ct === '39800');
+  }
+  // 某学员可见的模块（基于其 courseType）
+  function visibleModuleIds(student) {
+    const ct = student && student.courseType === '39800' ? '39800' : '5980';
+    return MODULE_IDS.filter((id) => MODULES[id].courseMin === '5980' || ct === '39800');
+  }
+  // 某学员被锁定（不可见）的模块
+  function lockedModuleIds(student) {
+    const ct = student && student.courseType === '39800' ? '39800' : '5980';
+    if (ct === '39800') return [];
+    return MODULE_IDS.filter((id) => MODULES[id].courseMin === '39800');
+  }
+
+  // 空白字段（覆盖指定模块）
+  function blankFieldsForMods(modIds) {
     const obj = {};
-    allFields(courseType).forEach((f) => { obj[f.key] = ''; });
+    modIds.forEach((id) => allModuleFields(id).forEach((f) => { obj[f.key] = ''; }));
     return obj;
   }
+  function blankFieldsForCourse(courseType) {
+    return blankFieldsForMods(visibleModuleIdsForCourse(courseType));
+  }
 
-  // ---------- 派生顶层字段（供列表 / 统计 / 搜索使用） ----------
+  // 从 fields 派生姓名（按优先级）
+  function deriveName(fields) {
+    for (const mid of NAME_PRIORITY) {
+      const nf = allModuleFields(mid).find((f) => f.nameField);
+      if (nf && fields[nf.key]) return String(fields[nf.key]).trim();
+    }
+    return '';
+  }
+
+  // ---------- 派生字段（供列表 / 统计 / 搜索使用） ----------
   function normalize(student) {
     const ct = student.courseType === '39800' ? '39800' : '5980';
     const f = student.fields || {};
-    const name = (f.t1_name || f.t2_name || '').toString().trim();
+    const name = deriveName(f);
     let level = '';
     let dealStatus;
     let amount;
     if (ct === '5980') {
-      const lv = (f.t1_level || '').toString();
+      const lv = (f.m1_level || '').toString();
       level = lv.indexOf('A类') >= 0 ? 'A' : lv.indexOf('B类') >= 0 ? 'B' : lv.indexOf('C类') >= 0 ? 'C' : '';
-      const hasDeal = (f.t1_amount != null && f.t1_amount !== '') || (f.t1_dealDate != null && f.t1_dealDate !== '');
+      const hasDeal = (f.m1_amount != null && f.m1_amount !== '') || (f.m1_dealDate != null && f.m1_dealDate !== '');
       dealStatus = hasDeal ? '已成交' : '跟进中';
-      amount = Number(f.t1_amount) || 0;
+      amount = Number(f.m1_amount) || 0;
     } else {
       level = '';
       dealStatus = '已成交';
@@ -192,16 +336,16 @@ const DB = (function () {
     student.level = level;
     student.dealStatus = dealStatus;
     student.amount = amount;
-    student.wxid = (f.t1_wxid || '').toString();
-    student.referrer = (f.t1_referrer || '-').toString();
-    student.wechatDate = (f.t1_wechatDate || '').toString();
-    student.classDate = (f.t1_classDate || '').toString();
+    student.wxid = (f.m1_wxid || '').toString();
+    student.referrer = (f.m1_referrer || '-').toString();
+    student.wechatDate = (f.m1_wechatDate || '').toString();
+    student.classDate = (f.m1_classDate || '').toString();
     return student;
   }
 
-  // 由 courseType + 部分字段 创建一个待入库记录（已 normalize）
+  // 由 courseType + 部分字段 创建一个待入库记录（已 normalize，无 id）
   function create(courseType, partialFields) {
-    const fields = blankFields(courseType);
+    const fields = blankFieldsForCourse(courseType);
     Object.keys(partialFields || {}).forEach((k) => { if (k in fields) fields[k] = partialFields[k]; });
     return normalize({ courseType, fields });
   }
@@ -216,62 +360,80 @@ const DB = (function () {
 
   function seed() {
     const list = [];
-    // 5980 示例
-    list.push(normalize({
-      courseType: '5980',
-      fields: {
-        t1_seq: '1', t1_wechatDate: '2023-05-12', t1_wxid: 'zhangmeilin_888', t1_name: '张美琳',
-        t1_comm1: '主动咨询，门店客流下滑，寻求拓客方案', t1_comm2: '发送门店案例视频，邀约到店',
-        t1_level: 'A类客户（高意向）', t1_noreason: '', t1_dealDate: '2023-06-01', t1_amount: 5980, t1_classDate: '2023-07-10',
-        t1_upgrade_time: '2024-03-15', t1_upgrade_plan: '升级 39800 系统课，搭建门店 SOP', t1_upgrade_tutor: '李娜', t1_referrer: '李芳',
-      },
-    }));
-    list.push(normalize({
-      courseType: '5980',
-      fields: {
-        t1_seq: '2', t1_wechatDate: '2024-01-20', t1_wxid: 'wangyq_beauty', t1_name: '王雅琴',
-        t1_comm1: '想提升门店业绩', t1_comm2: '参观同行动线，发好评视频',
-        t1_level: 'B类客户（认可但犹豫）', t1_noreason: '对价格敏感', t1_dealDate: '2024-02-10', t1_amount: 5980, t1_classDate: '2024-03-05',
-        t1_upgrade_time: '', t1_upgrade_plan: '', t1_upgrade_tutor: '', t1_referrer: '-',
-      },
-    }));
-    list.push(normalize({
-      courseType: '5980',
-      fields: {
-        t1_seq: '3', t1_wechatDate: '2024-04-01', t1_wxid: 'limeihua88', t1_name: '李美华',
-        t1_comm1: '抖音来的新客，对系统课有兴趣', t1_comm2: '发送系统课大纲',
-        t1_level: 'C类客户（观望）', t1_noreason: '还在对比', t1_dealDate: '', t1_amount: '', t1_classDate: '2024-05-15',
-        t1_upgrade_time: '', t1_upgrade_plan: '', t1_upgrade_tutor: '', t1_referrer: '王雅琴',
-      },
-    }));
-    // 39800 示例
+    // 张美琳：5980 报名，升单为 39800 → 全模块可见
     list.push(normalize({
       courseType: '39800',
       fields: {
-        t2_name: '赵晓彤',
-        t2_perf2024: '¥320万', t2_profit2024: '¥96万', t2_perf2025: '¥360万', t2_profit2025: '¥112万', t2_perf2026: '¥400万', t2_profit2026: '¥128万',
-        t2_totalCustomers: '512', t2_visit2025: '380', t2_visit2026: '296', t2_cs5k_1w: '210', t2_cs2w_plus: '64', t2_bigSpender: '12（年消费5万+）', t2_annualAvg: '¥7200',
-        t2_mainProject: '皮肤管理 / 抗衰', t2_teamSize: '14',
-        t2_strength: '品牌定位清晰，营销能力强', t2_weakness: '团队执行力待加强',
-        t2_lackCustomers: '约 80 人', t2_wantType: '高净值宝妈', t2_localTop: 'XX美学', t2_herStrength: '服务细节到位', t2_herWeakness: '拓客模型未跑通', t2_herProfit: '会员卡项',
-        t2_resFriend: '医生 2 / 律师 1', t2_resRelatives: '建材老板 1', t2_resCore: '美业协会会长', t2_resNearby: '高端瑜伽馆', t2_resHigh: '商会副会长',
-        t2_futureLife: '有第二家分店，时间自由', t2_favorite: '旅行', t2_regret: '没早做品牌', t2_growthStory: '从美容师做到主理人', t2_futureStore: '科技感+自然疗愈功能区', t2_coreCommunity: '翡翠湾 / 中央公园', t2_communityHabit: '晨练、亲子', t2_learningNeed: '门店系统化运营',
+        m1_seq: '1', m1_wechatDate: '2023-05-12', m1_wxid: 'zhangmeilin_888', m1_name: '张美琳',
+        m1_comm1: '主动咨询，门店客流下滑，寻求拓客方案', m1_comm2: '发送门店案例视频，邀约到店',
+        m1_level: 'A类客户（高意向）', m1_noreason: '', m1_dealDate: '2023-06-01', m1_amount: 5980, m1_classDate: '2023-07-10',
+        m1_upg_time: '2024-03-15', m1_upg_plan: '升级 39800 系统课，搭建门店 SOP', m1_upg_tutor: '李娜', m1_referrer: '李芳',
+        m2_seq: '1', m2_name: '张美琳', m2_city: '杭州', m2_area: '180㎡', m2_rooms: '6', m2_openYear: '2019', m2_decor: '轻奢风', m2_team: '12',
+        m2_dates: '2021-2023', m2_perf: '¥280万', m2_profit: '¥84万', m2_totalCust: '420', m2_visit: '310', m2_cs5k: '180', m2_cs2w: '55', m2_cs5w: '20', m2_bigCust: '8',
+        m3_name: '张美琳', m3_learn1: '系统课框架', m3_learn2: '客户分层方法', m3_case1: '老客复购案例', m3_case2: '异业合作案例', m3_action: '落地客户分层 SOP',
+        m4_seq: '1', m4_name: '张美琳', m4_state_high: '✓', m4_pain_space: '✓', m4_touch_talk: '沟通门店动线', m4_act_link: '每周回访',
+        m5_name: '张美琳',
+        m5_perf2024: '¥320万', m5_profit2024: '¥96万', m5_perf2025: '¥360万', m5_profit2025: '¥112万', m5_perf2026: '¥400万', m5_profit2026: '¥128万',
+        m5_totalCustomers: '512', m5_visit2025: '380', m5_visit2026: '296', m5_cs5k_1w: '210', m5_cs2w_plus: '64', m5_bigSpender: '12（年消费5万+）', m5_annualAvg: '¥7200',
+        m5_mainProject: '皮肤管理 / 抗衰', m5_teamSize: '14',
+        m5_strength: '品牌定位清晰，营销能力强', m5_weakness: '团队执行力待加强',
+        m5_lackCustomers: '约 80 人', m5_wantType: '高净值宝妈', m5_localTop: 'XX美学', m5_herStrength: '服务细节到位', m5_herWeakness: '拓客模型未跑通', m5_herProfit: '会员卡项',
+        m5_resFriend: '医生 2 / 律师 1', m5_resRelatives: '建材老板 1', m5_resCore: '美业协会会长', m5_resNearby: '高端瑜伽馆', m5_resHigh: '商会副会长',
+        m5_futureLife: '有第二家分店，时间自由', m5_favorite: '旅行', m5_regret: '没早做品牌', m5_growthStory: '从美容师做到主理人', m5_futureStore: '科技感+自然疗愈功能区', m5_coreCommunity: '翡翠湾 / 中央公园', m5_communityHabit: '晨练、亲子', m5_learningNeed: '门店系统化运营',
+        m6_seq: '1', m6_name: '张美琳', m6_painpoint: '新客增长乏力', m6_gain1: '理清经营模型', m6_gain2: '客户分层', m6_gain3: '私域打法', m6_gain4: '团队管理', m6_hw1: '完成客户盘点', m6_hw2: '写分层表', m6_hw3: '设计话术', m6_hw4: '复盘会', m6_custGain: '方向更清晰', m6_follow: '月度复盘',
+        m7_name: '张美琳', m7_date: '2024-04-20', m7_done: '落地 SOP', m7_problem: '团队执行偏差', m7_result: '到店提升', m7_need: '陪跑', m7_upgrade: '续费增值包',
       },
     }));
+    // 王芳：纯 5980（仅前 4 模块）
+    list.push(normalize({
+      courseType: '5980',
+      fields: {
+        m1_seq: '2', m1_wechatDate: '2024-01-20', m1_wxid: 'wangfang_88', m1_name: '王芳',
+        m1_comm1: '想提升门店业绩', m1_comm2: '参观同行动线，发好评视频',
+        m1_level: 'B类客户（认可但犹豫）', m1_noreason: '对价格敏感', m1_dealDate: '2024-02-10', m1_amount: 5980, m1_classDate: '2024-03-05',
+        m1_upg_time: '', m1_upg_plan: '', m1_upg_tutor: '', m1_referrer: '-',
+        m2_seq: '2', m2_name: '王芳', m2_city: '成都', m2_area: '120㎡', m2_rooms: '4', m2_openYear: '2020', m2_decor: '简约', m2_team: '8',
+        m2_dates: '2021-2023', m2_perf: '¥150万', m2_profit: '¥45万', m2_totalCust: '260', m2_visit: '190', m2_cs5k: '110', m2_cs2w: '30', m2_cs5w: '8', m2_bigCust: '3',
+        m3_name: '王芳', m3_learn1: '沟通话术', m3_learn2: '成交技巧', m3_case1: '案例A', m3_case2: '案例B', m3_action: '练习话术',
+        m4_seq: '2', m4_name: '王芳', m4_state_consider: '✓', m4_pain_customer: '✓', m4_touch_talk: '聊价格方案', m4_act_link: '周末回访',
+      },
+    }));
+    // 李静：纯 5980
+    list.push(normalize({
+      courseType: '5980',
+      fields: {
+        m1_seq: '3', m1_wechatDate: '2024-04-01', m1_wxid: 'lijing_66', m1_name: '李静',
+        m1_comm1: '抖音来的新客，对系统课有兴趣', m1_comm2: '发送系统课大纲',
+        m1_level: 'C类客户（观望）', m1_noreason: '还在对比', m1_dealDate: '', m1_amount: '', m1_classDate: '2024-05-15',
+        m1_upg_time: '', m1_upg_plan: '', m1_upg_tutor: '', m1_referrer: '王芳',
+        m2_seq: '3', m2_name: '李静', m2_city: '武汉', m2_area: '90㎡', m2_rooms: '3', m2_openYear: '2021', m2_decor: '温馨', m2_team: '5',
+        m2_dates: '2022-2024', m2_perf: '¥90万', m2_profit: '¥27万', m2_totalCust: '160', m2_visit: '120', m2_cs5k: '70', m2_cs2w: '15', m2_cs5w: '4', m2_bigCust: '1',
+        m3_name: '李静', m3_learn1: '门店定位', m3_learn2: '客户维护', m3_case1: '案例C', m3_case2: '案例D', m3_action: '做定位海报',
+        m4_seq: '3', m4_name: '李静', m4_state_none: '✓', m4_pain_profit: '✓', m4_touch_talk: '聊盈利模型', m4_act_link: '下月回访',
+      },
+    }));
+    // 赵晓彤：39800（全模块）
     list.push(normalize({
       courseType: '39800',
       fields: {
-        t2_name: '周敏',
-        t2_perf2024: '¥260万', t2_profit2024: '¥78万', t2_perf2025: '¥300万', t2_profit2025: '¥92万', t2_perf2026: '¥330万', t2_profit2026: '¥102万',
-        t2_totalCustomers: '408', t2_visit2025: '300', t2_visit2026: '240', t2_cs5k_1w: '160', t2_cs2w_plus: '52', t2_bigSpender: '8', t2_annualAvg: '¥6500',
-        t2_mainProject: '皮肤管理 / 美甲美睫', t2_teamSize: '10',
-        t2_strength: '服务细节到位，客单价高', t2_weakness: '线上引流弱',
-        t2_lackCustomers: '约 60 人', t2_wantType: '白领女性', t2_localTop: 'XX名媛', t2_herStrength: '老客复购高', t2_herWeakness: '新客少', t2_herProfit: '套盒',
-        t2_resFriend: '幼师 3', t2_resRelatives: '餐饮老板 1', t2_resCore: '老客 KOL', t2_resNearby: '高端女装店', t2_resHigh: '妇联成员',
-        t2_futureLife: '稳定盈利、团队自治', t2_favorite: '插花', t2_regret: '没早做私域', t2_growthStory: '夫妻店做起', t2_futureStore: '自然系疗愈空间', t2_coreCommunity: '滨江壹号', t2_communityHabit: '下午茶、阅读', t2_learningNeed: '私域裂变',
+        m1_seq: '4', m1_wechatDate: '2023-09-01', m1_wxid: 'zhaoxiaotong', m1_name: '赵晓彤',
+        m1_comm1: '老客转介绍，直接报系统课', m1_comm2: '发系统课权益',
+        m1_level: 'A类客户（高意向）', m1_noreason: '', m1_dealDate: '2023-09-20', m1_amount: 5980, m1_classDate: '2023-10-10',
+        m1_upg_time: '2024-01-10', m1_upg_plan: '39800 系统课 + 供应链', m1_upg_tutor: '王琳', m1_referrer: '张美琳',
+        m2_seq: '4', m2_name: '赵晓彤', m2_city: '南京', m2_area: '200㎡', m2_rooms: '7', m2_openYear: '2018', m2_decor: '法式', m2_team: '16',
+        m2_dates: '2021-2023', m2_perf: '¥360万', m2_profit: '¥108万', m2_totalCust: '600', m2_visit: '450', m2_cs5k: '260', m2_cs2w: '80', m2_cs5w: '30', m2_bigCust: '15',
+        m5_name: '赵晓彤',
+        m5_perf2024: '¥360万', m5_profit2024: '¥108万', m5_perf2025: '¥400万', m5_profit2025: '¥124万', m5_perf2026: '¥440万', m5_profit2026: '¥140万',
+        m5_totalCustomers: '600', m5_visit2025: '450', m5_visit2026: '360', m5_cs5k_1w: '260', m5_cs2w_plus: '80', m5_bigSpender: '15', m5_annualAvg: '¥7800',
+        m5_mainProject: '皮肤管理 / 抗衰 / 美甲', m5_teamSize: '16',
+        m5_strength: '会员体系成熟', m5_weakness: '线上获客弱',
+        m5_lackCustomers: '约 100 人', m5_wantType: '白领女性', m5_localTop: 'XX名媛', m5_herStrength: '老客复购高', m5_herWeakness: '新客少', m5_herProfit: '套盒',
+        m5_resFriend: '幼师 3', m5_resRelatives: '餐饮老板 1', m5_resCore: '老客 KOL', m5_resNearby: '高端女装店', m5_resHigh: '妇联成员',
+        m5_futureLife: '稳定盈利、团队自治', m5_favorite: '插花', m5_regret: '没早做私域', m5_growthStory: '夫妻店做起', m5_futureStore: '自然系疗愈空间', m5_coreCommunity: '滨江壹号', m5_communityHabit: '下午茶、阅读', m5_learningNeed: '私域裂变',
+        m6_seq: '2', m6_name: '赵晓彤', m6_painpoint: '线上引流弱', m6_gain1: '公域打法', m6_gain2: '私域承接', m6_gain3: '社群运营', m6_gain4: '转化设计', m6_hw1: '拍探店视频', m6_hw2: '建社群', m6_hw3: '做活动', m6_hw4: '复盘数据', m6_custGain: '有方法论', m6_follow: '双周复盘',
+        m7_name: '赵晓彤', m7_date: '2024-02-15', m7_done: '建私域社群', m7_problem: '内容产出慢', m7_result: '社群活跃', m7_need: '内容模板', m7_upgrade: '年度顾问',
       },
     }));
-    // 回填 id 与日期
     list.forEach((s, i) => { s.id = i + 1; s.createdAt = today(); s.updatedAt = today(); });
     return list;
   }
@@ -351,20 +513,27 @@ const DB = (function () {
 
   function reset() { cache = seed(); save(); return cache; }
 
-  // 升单：5980 -> 39800（转换为系统课档案，姓名带入，其余字段留空）
-  function upgradeTo39800(id) {
+  // 设置课程类型（升级/降级）——解锁或收起对应模块
+  function setCourseType(id, courseType) {
     const s = getById(id);
     if (!s) return null;
-    const name = s.name || (s.fields && (s.fields.t1_name || ''));
-    const upgraded = create('39800', { t2_name: name });
-    upgraded.id = s.id;
-    upgraded.createdAt = s.createdAt || today();
-    upgraded.updatedAt = today();
+    const ct = courseType === '39800' ? '39800' : '5980';
+    // 解锁 39800 模块时，补齐空白字段
+    if (ct === '39800') {
+      const blank = blankFieldsForMods(lockedModuleIds(s));
+      s.fields = Object.assign({}, blank, s.fields);
+    }
+    s.courseType = ct;
+    normalize(s);
+    s.updatedAt = today();
     const list = load();
     const idx = list.findIndex((x) => Number(x.id) === Number(id));
-    if (idx >= 0) { list[idx] = upgraded; save(); }
-    return upgraded;
+    if (idx >= 0) { list[idx] = s; save(); }
+    return s;
   }
+
+  // 升单：5980 -> 39800（姓名带入，m5-m7 补空白）
+  function upgradeTo39800(id) { return setCourseType(id, '39800'); }
 
   function stats() {
     const list = load();
@@ -421,7 +590,6 @@ const DB = (function () {
       .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
   }
 
-  // 返回 date(YYYY-MM-DD) -> [logs]，仅含该年月的记录
   function getLogsInMonth(studentId, year, month) {
     const map = {};
     getLogsByStudent(studentId).forEach((l) => {
@@ -468,7 +636,6 @@ const DB = (function () {
     return false;
   }
 
-  // 统计：本月有跟进的天数 + 从今天往前连续跟进天数
   function logStats(studentId) {
     const list = getLogsByStudent(studentId);
     const now = new Date();
@@ -492,7 +659,6 @@ const DB = (function () {
   function seedLogs() {
     const logs = [];
     let id = 1;
-    // 张美琳（id:1）2026年8月 跟进示例
     const zhang = [
       ['2026-08-03', '微信沟通', '主动询问门店近期客流情况，发送拓客方案案例'],
       ['2026-08-05', '电话沟通', '沟通价格顾虑，约周末到店体验'],
@@ -514,10 +680,13 @@ const DB = (function () {
   }
 
   return {
-    SCHEMAS, KEY,
-    getSchema: (ct) => SCHEMAS[ct],
-    allFields, fieldKeyByLabel, keyToLabel, blankFields, normalize, create,
-    getAll, getById, add, update, remove, removeMany, replaceAll, reset, upgradeTo39800, stats,
+    MODULES, KEY, SCHEMAS: MODULES, // 兼容旧引用
+    moduleIds, getModule, moduleBySheet,
+    allModuleFields, allFields, resolveField, keyInfo, keyToLabel,
+    visibleModuleIds, visibleModuleIdsForCourse, lockedModuleIds,
+    blankFieldsForMods, blankFieldsForCourse, normalize, create, deriveName,
+    getAll, getById, add, update, remove, removeMany, replaceAll, reset,
+    setCourseType, upgradeTo39800, stats,
     // 每日跟进日志
     addLog, updateLog, removeLog, getLogsByStudent, getLogsByDate, getLogsInMonth, logStats,
   };

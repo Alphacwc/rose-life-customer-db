@@ -14,14 +14,18 @@ const EntryPage = (function () {
     }
     const root = document.getElementById('content-entry-manual');
     const is39800 = courseTab === '39800';
-    const schema = DB.getSchema(courseTab);
+    const modIds = DB.visibleModuleIdsForCourse(courseTab);
 
-    let sections = schema.groups.map((g, gi) => {
-      const rows = g.fields.map((f) => field(f)).join('');
+    let sections = modIds.map((mid, mi) => {
+      const mod = DB.getModule(mid);
+      const groupsHtml = mod.groups.map((g) => {
+        const rows = g.fields.map((f) => field(f)).join('');
+        return '<div class="form-section"><div class="form-section-title"><span class="num">' + g.title.charAt(0) + '</span>' + g.title + '</div><div class="form-row">' + rows + '</div></div>';
+      }).join('');
       return '' +
-        '<div class="form-section ' + (is39800 && gi === 0 ? 'rose-bg' : '') + '">' +
-          '<div class="form-section-title"><span class="num">' + (gi + 1) + '</span>' + g.title + '</div>' +
-          '<div class="form-row">' + rows + '</div>' +
+        '<div class="form-module ' + (is39800 && mi === 0 ? 'rose-bg' : '') + '">' +
+          '<div class="form-module-title"><span class="mod-num">' + (mi + 1) + '</span>' + mod.title + ' <span class="mod-hint">（模块 · 共 ' + mod.groups.reduce((n, g) => n + g.fields.length, 0) + ' 个字段）</span></div>' +
+          groupsHtml +
         '</div>';
     }).join('');
 
@@ -67,7 +71,7 @@ const EntryPage = (function () {
     const form = e.target;
     const fields = {};
     new FormData(form).forEach((v, k) => { fields[k] = v; });
-    const nameKey = courseTab === '39800' ? 't2_name' : 't1_name';
+    const nameKey = courseTab === '39800' ? 'm5_name' : 'm1_name';
     if (!fields[nameKey]) { Toast.show('请填写' + (courseTab === '39800' ? '顾客姓名' : '姓名'), 'error'); return; }
     const student = DB.create(courseTab, fields);
     DB.add(student);
