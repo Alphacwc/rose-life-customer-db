@@ -11,7 +11,8 @@ const Auth = (function () {
   const KEY = 'rose_life_auth_v1';
   const PERMISSIONS = {
     admin:  { view: true,  search: true,  export: true, entry: true,  upgrade: true,  edit: true,  delete: true  },
-    sales:  { view: true,  search: true,  export: true, entry: true,  upgrade: true,  edit: false, delete: false },
+    // 销售：可查询/录入/升单/导出/编辑学员信息与消费记录，但无删除学员权限
+    sales:  { view: true,  search: true,  export: true, entry: true,  upgrade: true,  edit: true,  delete: false },
     viewer: { view: true,  search: true,  export: true, entry: false, upgrade: false, edit: false, delete: false },
   };
   const ROLE_LABELS = { admin: '管理员', sales: '销售', viewer: '其他账号' };

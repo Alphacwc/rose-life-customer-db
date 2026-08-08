@@ -208,6 +208,30 @@
   </div>
 </div>
 
+<!-- Consumption Ledger Modal -->
+<div class="modal-overlay" id="ledger-modal">
+  <div class="modal-card ledger-card">
+    <button class="modal-close" type="button" onclick="Modal.close('ledger-modal')">&times;</button>
+    <div class="modal-title" id="ledger-title">消费台账</div>
+    <div class="modal-subtitle" id="ledger-sub"></div>
+    <div class="ledger-list" id="ledger-list"></div>
+    <div class="ledger-form" id="ledger-form">
+      <div class="ledger-form-row">
+        <input type="date" class="form-input ledger-date" id="ledger-date" placeholder="日期">
+        <input type="number" class="form-input ledger-amount" id="ledger-amount" placeholder="金额（元）" min="0" step="0.01">
+      </div>
+      <input type="text" class="form-input ledger-note" id="ledger-note" placeholder="备注（如：报名 5980 课程 / 复购套盒 / 年度顾问）">
+      <div class="ledger-form-actions">
+        <button class="btn btn-outline btn-sm" id="ledger-cancel" type="button" style="display:none" onclick="DetailPage.cancelConsEdit()">取消</button>
+        <button class="btn btn-primary btn-sm" id="ledger-save" type="button" onclick="DetailPage.saveConsRecord()">添加记录</button>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" type="button" onclick="Modal.close('ledger-modal')">关闭</button>
+    </div>
+  </div>
+</div>
+
 <!-- ========== SCRIPTS ========== -->
 <script src="./js/data.js"></script>
 <script src="./js/auth.js"></script>

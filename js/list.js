@@ -9,6 +9,7 @@ const ListPage = (function () {
     keyword: '',
     level: '',
     dealStatus: '',
+    courseType: '',
     page: 1,
     pageSize: 8,
     selected: new Set(),
@@ -26,20 +27,69 @@ const ListPage = (function () {
     }
     if (state.level) list = list.filter((s) => s.level === state.level);
     if (state.dealStatus) list = list.filter((s) => s.dealStatus === state.dealStatus);
+    if (state.courseType) list = list.filter((s) => s.courseType === state.courseType);
     return list;
   }
 
   function renderStats() {
     const s = DB.stats();
-    return '' +
-      '<div class="stat-card"><div class="stat-value">' + s.total + '</div><div class="stat-label">全部学员</div></div>' +
-      '<div class="stat-card"><div class="stat-value">' + s.a + '</div><div class="stat-label">A 类客户</div></div>' +
-      '<div class="stat-card"><div class="stat-value">' + s.b + '</div><div class="stat-label">B 类客户</div></div>' +
-      '<div class="stat-card"><div class="stat-value">' + s.c + '</div><div class="stat-label">C 类客户</div></div>' +
-      '<div class="stat-card"><div class="stat-value">' + s.closed + '</div><div class="stat-label">已成交</div></div>' +
-      '<div class="stat-card"><div class="stat-value">' + s.following + '</div><div class="stat-label">跟进中</div></div>' +
-      '<div class="stat-card"><div class="stat-value">' + s.c5980 + '</div><div class="stat-label">5980 课程</div></div>' +
-      '<div class="stat-card"><div class="stat-value">' + s.c39800 + '</div><div class="stat-label">39800 系统课</div></div>';
+    const cards = [
+      { stat: 'all', value: '', label: '全部学员', count: s.total },
+      { stat: 'level', value: 'A', label: 'A 类客户', count: s.a },
+      { stat: 'level', value: 'B', label: 'B 类客户', count: s.b },
+      { stat: 'level', value: 'C', label: 'C 类客户', count: s.c },
+      { stat: 'dealStatus', value: '已成交', label: '已成交', count: s.closed },
+      { stat: 'dealStatus', value: '跟进中', label: '跟进中', count: s.following },
+      { stat: 'courseType', value: '5980', label: '5980 课程', count: s.c5980 },
+      { stat: 'courseType', value: '39800', label: '39800 系统课', count: s.c39800 },
+    ];
+    return cards.map((c) => {
+      const active = isStatActive(c.stat, c.value) ? ' active' : '';
+      return '<div class="stat-card clickable' + active + '" data-stat="' + c.stat + '" data-value="' + c.value + '" onclick="ListPage.applyStatFilter(\'' + c.stat + '\',\'' + c.value + '\')">' +
+        '<div class="stat-value">' + c.count + '</div><div class="stat-label">' + c.label + '</div></div>';
+    }).join('');
+  }
+
+  // 统计卡点击态：单维度互斥（除 all 外，同一维度点击切换，跨维度自动互斥）
+  function isStatActive(stat, value) {
+    if (stat === 'all') return !state.level && !state.dealStatus && !state.courseType;
+    if (stat === 'level') return state.level === value;
+    if (stat === 'dealStatus') return state.dealStatus === value;
+    if (stat === 'courseType') return state.courseType === value;
+    return false;
+  }
+
+  function renderStatsRow() {
+    const sr = document.querySelector('.stats-row');
+    if (sr) sr.innerHTML = renderStats();
+  }
+
+  // 点击统计卡 → 筛选对应学员；再点同一分类则取消
+  function applyStatFilter(stat, value) {
+    if (stat === 'all') {
+      state.level = ''; state.dealStatus = ''; state.courseType = '';
+    } else {
+      const cur = stat === 'level' ? state.level : stat === 'dealStatus' ? state.dealStatus : state.courseType;
+      const wasActive = cur === value;
+      state.level = ''; state.dealStatus = ''; state.courseType = '';
+      if (!wasActive) {
+        if (stat === 'level') state.level = value;
+        else if (stat === 'dealStatus') state.dealStatus = value;
+        else if (stat === 'courseType') state.courseType = value;
+      }
+    }
+    state.page = 1;
+    syncFiltersUI();
+    renderStatsRow();
+    renderTable();
+  }
+
+  // 让等级 / 状态下拉与统计卡筛选状态保持一致
+  function syncFiltersUI() {
+    const fl = document.getElementById('filter-level');
+    const fs = document.getElementById('filter-status');
+    if (fl) fl.value = state.level;
+    if (fs) fs.value = state.dealStatus;
   }
 
   function toolbar() {
@@ -97,8 +147,8 @@ const ListPage = (function () {
     const fl = document.getElementById('filter-level');
     const fs = document.getElementById('filter-status');
     fl.value = state.level; fs.value = state.dealStatus;
-    fl.addEventListener('change', (e) => { state.level = e.target.value; state.page = 1; renderTable(); });
-    fs.addEventListener('change', (e) => { state.dealStatus = e.target.value; state.page = 1; renderTable(); });
+    fl.addEventListener('change', (e) => { state.level = e.target.value; state.page = 1; renderStatsRow(); renderTable(); });
+    fs.addEventListener('change', (e) => { state.dealStatus = e.target.value; state.page = 1; renderStatsRow(); renderTable(); });
 
     renderTable();
   }
@@ -184,7 +234,7 @@ const ListPage = (function () {
   }
 
   function resetState() {
-    state = { keyword: '', level: '', dealStatus: '', page: 1, pageSize: 8, selected: new Set() };
+    state = { keyword: '', level: '', dealStatus: '', courseType: '', page: 1, pageSize: 8, selected: new Set() };
   }
 
   // 列表行内「三年业绩」迷你趋势条（平行数据在列表层即见对比；5980 学员无该字段显示占位）
@@ -202,7 +252,7 @@ const ListPage = (function () {
     return '<div class="lst-trend" aria-label="三年业绩趋势">' + bars + '</div>';
   }
 
-  return { render, renderTable, gotoPage, onCheck, toggleAll, batchDelete, resetState, getFiltered: () => filtered() };
+  return { render, renderTable, gotoPage, onCheck, toggleAll, batchDelete, resetState, applyStatFilter, getFiltered: () => filtered() };
 })();
 
 Router.register('list', () => ListPage.render());

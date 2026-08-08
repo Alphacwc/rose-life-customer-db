@@ -7,6 +7,7 @@
 const DetailPage = (function () {
   let editing = false;
   let currentId = null;
+  let consEditingId = null; // 台账记录编辑中 id（null = 新增态）
 
   function render(id) {
     currentId = id != null ? Number(id) : Router.getDetailId();
@@ -36,9 +37,9 @@ const DetailPage = (function () {
     actions += '<button class="btn btn-outline" onclick="Router.go(\'list\')">返回列表</button>';
     if (canUpgrade && s.courseType !== '39800') actions += '<button class="btn btn-primary" onclick="DetailPage.openUpgrade()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>升单为 39800 系统课</button>';
 
-    // 顶部数据概览（核心跨年指标前置）
+    // 顶部数据概览（仅 39800 有跨年对比条；5980 无序列数据，概览信息已在头部 meta 行展示）
     const ov = DB.getOverview(s);
-    const overviewHtml = ov.has ? renderOverview(ov) : '';
+    const overviewHtml = (ov.has && s.courseType === '39800') ? renderOverview(ov) : '';
 
     // 分组区块（按模块：已解锁模块全部渲染，锁定模块单独展示）
     const sections = renderModules(s, modIds, editing) + renderLocked(lockedIds, canUpgrade);
@@ -51,11 +52,16 @@ const DetailPage = (function () {
       '<div class="page-body">' +
         '<div class="detail-header">' +
           '<div class="detail-avatar">' + (s.name ? s.name.charAt(0) : '?') + '</div>' +
-          '<div class="detail-info"><h2>' + (s.name || '未命名') + '</h2>' +
+          '<div class="detail-info-col">' +
+            '<div class="detail-name-row">' +
+              '<h2>' + (s.name || '未命名') + '</h2>' +
+              consChipHtml(s, canEdit) +
+            '</div>' +
             '<div class="detail-meta">' +
               (s.level ? '<span class="tag ' + levelTag + '">' + s.level + '类 · ' + s.dealStatus + '</span>' : '<span class="tag tag-outline">' + s.dealStatus + '</span>') +
               '<span class="tag ' + courseTag + '">' + s.courseType + ' 课程</span>' +
               (s.courseType === '39800' ? '<span class="tag tag-success">39800 已升级</span>' : '') +
+              '<span class="meta-split"></span>' +
               '<span><span class="label">微信：</span><span class="value">' + (s.wxid || '-') + '</span></span>' +
               '<span><span class="label">加微信时间：</span><span class="value">' + (s.wechatDate || '-') + '</span></span>' +
               '<span><span class="label">上课时间：</span><span class="value">' + (s.classDate || '-') + '</span></span>' +
@@ -63,14 +69,25 @@ const DetailPage = (function () {
             '</div>' +
           '</div>' +
         '</div>' +
-        (overviewHtml ? '<div class="detail-overview">' + overviewHtml + '</div>' : '') +
         '<div class="detail-actions">' + actions + '</div>' +
+        (overviewHtml ? '<div class="detail-overview">' + overviewHtml + '</div>' : '') +
         sections +
       '</div>';
   }
 
   function infoItem(label, value) {
     return '<div class="info-item"><div class="label">' + label + '</div><div class="value">' + (value == null || value === '' ? '-' : escapeHtml(String(value))) + '</div></div>';
+  }
+
+  // 详情头部「消费总金额」胶囊：显示累计和，点击打开台账（受编辑权限影响增改删按钮）
+  function consChipHtml(s, canEdit) {
+    const total = DB.consTotal(s.id);
+    const count = DB.getConsumptions(s.id).length;
+    return '<div class="cons-chip" role="button" tabindex="0" title="' + (canEdit ? '点击查看 / 编辑消费记录' : '点击查看消费记录') + '" onclick="DetailPage.openLedger()">' +
+      '<span class="cons-chip-label">消费总金额</span>' +
+      '<span class="cons-chip-amount">¥' + Number(total).toLocaleString() + '</span>' +
+      '<span class="cons-chip-hint">' + (count ? ('查看 ' + count + ' 笔记录 ›') : '点击添加记录 ›') + '</span>' +
+    '</div>';
   }
 
   function editItem(f, val) {
@@ -283,7 +300,117 @@ const DetailPage = (function () {
     render(currentId);
   }
 
-  return { render, startEdit, cancelEdit, saveEdit, deleteStudent, openUpgrade, confirmUpgrade };
+  // ---------- 消费台账 ----------
+  function openLedger() {
+    const s = DB.getById(currentId);
+    if (!s) return;
+    const title = document.getElementById('ledger-title');
+    if (title) title.textContent = '消费台账 — ' + s.name;
+    consEditingId = null;
+    resetLedgerForm();
+    renderLedger();
+    refreshLedgerSub();
+    Modal.open('ledger-modal');
+  }
+
+  function refreshLedgerSub() {
+    const sub = document.getElementById('ledger-sub');
+    if (sub) sub.innerHTML = '累计消费金额 <b class="ledger-total">¥' + Number(DB.consTotal(currentId)).toLocaleString() + '</b> · 共 ' + DB.getConsumptions(currentId).length + ' 笔';
+  }
+
+  function renderLedger() {
+    const list = DB.getConsumptions(currentId);
+    const box = document.getElementById('ledger-list');
+    if (!box) return;
+    const canEdit = Auth.can('edit');
+    if (!list.length) {
+      box.innerHTML = '<div class="ledger-empty">暂无消费记录，' + (canEdit ? '可在下方添加第一笔。' : '后续可由有编辑权限的账号补录。') + '</div>';
+    } else {
+      box.innerHTML = list.map((c) => {
+        const acts = canEdit
+          ? '<div class="ledger-item-actions">' +
+              '<button class="btn btn-ghost btn-xs" type="button" onclick="DetailPage.editConsRecord(' + c.id + ')">编辑</button>' +
+              '<button class="btn btn-danger-ghost btn-xs" type="button" onclick="DetailPage.deleteConsRecord(' + c.id + ')">删除</button>' +
+            '</div>'
+          : '';
+        return '<div class="ledger-item' + (consEditingId === c.id ? ' is-editing' : '') + '">' +
+          '<div class="ledger-item-date">' + (c.date || '-') + '</div>' +
+          '<div class="ledger-item-amount">¥' + Number(c.amount || 0).toLocaleString() + '</div>' +
+          '<div class="ledger-item-note">' + (c.note ? escapeHtml(String(c.note)) : '<span class="muted">—</span>') + '</div>' +
+          acts +
+        '</div>';
+      }).join('');
+    }
+    const form = document.getElementById('ledger-form');
+    if (form) form.style.display = canEdit ? '' : 'none';
+  }
+
+  function resetLedgerForm() {
+    const dateEl = document.getElementById('ledger-date');
+    if (dateEl && !dateEl.value) dateEl.value = new Date().toISOString().slice(0, 10);
+    const amtEl = document.getElementById('ledger-amount');
+    const noteEl = document.getElementById('ledger-note');
+    if (amtEl) amtEl.value = '';
+    if (noteEl) noteEl.value = '';
+    const saveBtn = document.getElementById('ledger-save');
+    const cancelBtn = document.getElementById('ledger-cancel');
+    if (saveBtn) saveBtn.textContent = '添加记录';
+    if (cancelBtn) cancelBtn.style.display = 'none';
+  }
+
+  function saveConsRecord() {
+    const dateEl = document.getElementById('ledger-date');
+    const amtEl = document.getElementById('ledger-amount');
+    const noteEl = document.getElementById('ledger-note');
+    const amount = parseFloat(amtEl.value);
+    if (isNaN(amount) || amount <= 0) { Toast.show('请输入有效金额', 'error'); return; }
+    const date = dateEl.value || new Date().toISOString().slice(0, 10);
+    const note = noteEl.value.trim();
+    if (consEditingId) {
+      DB.updateConsumption(consEditingId, { date: date, amount: amount, note: note });
+      Toast.show('已更新该笔消费', 'success');
+    } else {
+      DB.addConsumption(currentId, { date: date, amount: amount, note: note });
+      Toast.show('已添加消费记录', 'success');
+    }
+    consEditingId = null;
+    resetLedgerForm();
+    render(currentId); // 刷新详情头部累计金额
+    renderLedger();
+    refreshLedgerSub();
+  }
+
+  function editConsRecord(id) {
+    const rec = DB.getConsumptions(currentId).find((c) => Number(c.id) === Number(id));
+    if (!rec) return;
+    consEditingId = Number(id);
+    document.getElementById('ledger-date').value = rec.date || '';
+    document.getElementById('ledger-amount').value = rec.amount || '';
+    document.getElementById('ledger-note').value = rec.note || '';
+    const saveBtn = document.getElementById('ledger-save');
+    const cancelBtn = document.getElementById('ledger-cancel');
+    if (saveBtn) saveBtn.textContent = '保存修改';
+    if (cancelBtn) cancelBtn.style.display = '';
+    renderLedger();
+  }
+
+  function cancelConsEdit() {
+    consEditingId = null;
+    resetLedgerForm();
+    renderLedger();
+  }
+
+  function deleteConsRecord(id) {
+    if (!confirm('确定删除这笔消费记录吗？此操作不可恢复。')) return;
+    DB.removeConsumption(id);
+    Toast.show('已删除该笔消费记录', 'success');
+    render(currentId);
+    renderLedger();
+    refreshLedgerSub();
+  }
+
+  return { render, startEdit, cancelEdit, saveEdit, deleteStudent, openUpgrade, confirmUpgrade,
+    openLedger, renderLedger, saveConsRecord, editConsRecord, cancelConsEdit, deleteConsRecord };
 })();
 
 Router.register('detail', (id) => DetailPage.render(id));

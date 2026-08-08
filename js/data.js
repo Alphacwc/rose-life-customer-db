@@ -327,7 +327,9 @@ const DB = (function () {
       dealStatus = hasDeal ? '已成交' : '跟进中';
       amount = Number(f.m1_amount) || 0;
     } else {
-      level = '';
+      // 39800：同样从 m1_level 提取等级（该字段在导入/录入时均有值）
+      const lv = (f.m1_level || '').toString();
+      level = lv.indexOf('A类') >= 0 ? 'A' : lv.indexOf('B类') >= 0 ? 'B' : lv.indexOf('C类') >= 0 ? 'C' : '';
       dealStatus = '已成交';
       amount = 39800;
     }
@@ -679,6 +681,89 @@ const DB = (function () {
     return logs;
   }
 
+  // ============================================================
+  // 消费台账（consumptions）— 关联学员，累计消费记录
+  // 结构: { id, studentId, date(YYYY-MM-DD), amount(Number), note }
+  // 独立存储，累计金额 = 各记录金额之和（与 m1 成交金额单字段区分）
+  // ============================================================
+  const CONS_KEY = 'rose_life_consumptions_v1';
+  let consCache = null;
+
+  function loadCons() {
+    if (consCache) return consCache;
+    const raw = localStorage.getItem(CONS_KEY);
+    if (raw) {
+      try { consCache = JSON.parse(raw); } catch (e) { consCache = null; }
+    }
+    if (!consCache || !Array.isArray(consCache) || consCache.length === 0) {
+      consCache = seedCons();
+      saveCons();
+    }
+    return consCache;
+  }
+
+  function saveCons() { localStorage.setItem(CONS_KEY, JSON.stringify(consCache)); }
+
+  function nextConsId() {
+    const list = loadCons();
+    return list.reduce((m, c) => Math.max(m, Number(c.id) || 0), 0) + 1;
+  }
+
+  function getConsumptions(studentId) {
+    return loadCons()
+      .filter((c) => Number(c.studentId) === Number(studentId))
+      .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  }
+
+  function consTotal(studentId) {
+    return getConsumptions(studentId).reduce((s, c) => s + (Number(c.amount) || 0), 0);
+  }
+
+  function addConsumption(studentId, partial) {
+    const list = loadCons();
+    const rec = Object.assign({ id: nextConsId(), studentId: Number(studentId), date: today(), amount: 0, note: '' }, partial);
+    rec.studentId = Number(studentId);
+    list.push(rec);
+    saveCons();
+    return rec;
+  }
+
+  function updateConsumption(id, patch) {
+    const list = loadCons();
+    const idx = list.findIndex((c) => Number(c.id) === Number(id));
+    if (idx >= 0) {
+      list[idx] = Object.assign({}, list[idx], patch);
+      saveCons();
+      return list[idx];
+    }
+    return null;
+  }
+
+  function removeConsumption(id) {
+    const list = loadCons();
+    const idx = list.findIndex((c) => Number(c.id) === Number(id));
+    if (idx >= 0) { list.splice(idx, 1); saveCons(); return true; }
+    return false;
+  }
+
+  function seedCons() {
+    const recs = [
+      // 张美琳（id 1）：报名 → 升级 39800 → 复购套盒 → 年度顾问
+      { studentId: 1, date: '2023-06-01', amount: 5980, note: '报名 5980 课程' },
+      { studentId: 1, date: '2024-03-15', amount: 33820, note: '升级 39800 系统课' },
+      { studentId: 1, date: '2024-09-10', amount: 12000, note: '复购抗衰套盒' },
+      { studentId: 1, date: '2025-05-20', amount: 8000, note: '年度顾问增值包' },
+      // 赵晓彤（id 4）
+      { studentId: 4, date: '2023-09-20', amount: 5980, note: '报名 5980 课程' },
+      { studentId: 4, date: '2024-01-10', amount: 33820, note: '升级 39800 系统课' },
+      { studentId: 4, date: '2024-06-15', amount: 15000, note: '私域顾问服务' },
+      // 王芳（id 2）
+      { studentId: 2, date: '2024-02-10', amount: 5980, note: '报名 5980 课程' },
+      // 李静（id 3）：跟进中，暂无消费记录
+    ];
+    return recs.map((r, i) => Object.assign({ id: i + 1 }, r));
+  }
+
   // 顶部「数据概览」取值（仅 39800 模块字段有意义）
   // 顶部概览：按课程类型给出不同的平行对比视角（字段名均来自表头，不改）
   function getOverview(student) {
@@ -731,5 +816,7 @@ const DB = (function () {
     setCourseType, upgradeTo39800, stats,
     // 每日跟进日志
     addLog, updateLog, removeLog, getLogsByStudent, getLogsByDate, getLogsInMonth, logStats,
+    // 消费台账
+    getConsumptions, consTotal, addConsumption, updateConsumption, removeConsumption,
   };
 })();
