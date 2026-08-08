@@ -210,76 +210,103 @@ const ImportPage = (function () {
     if (!XLSX_AVAILABLE()) { Toast.show('解析库未加载，请联网后重试', 'error'); return; }
     const reader = new FileReader();
     reader.onload = (e) => {
+      let wb;
+      // 尝试多种读取方式（某些浏览器/文件组合下 cellDates:true 可能抛异常）
+      const readOpts = [
+        { type: 'array', cellDates: true },
+        { type: 'array', cellDates: false },
+        { type: 'binary', cellDates: false },
+      ];
+      for (const opts of readOpts) {
+        try { wb = XLSX.read(e.target.result, opts); break; } catch (ignored) {}
+      }
+      if (!wb) {
+        Toast.show('文件格式不支持或已损坏（仅支持 .xlsx / .xls）', 'error'); return;
+      }
       try {
-        const wb = XLSX.read(e.target.result, { type: 'array', cellDates: true });
         parsed = [];
+        const sheetErrors = [];
         wb.SheetNames.forEach((name) => {
-          const ws = wb.Sheets[name];
-          if (!ws) return;
-          const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
-          if (!rows.length) return;
-          const hdrIdx = detectHeaderRow(rows);
-          if (hdrIdx < 0) return;                       // 该 sheet 无可识别字段，跳过
-          const headers = rows[hdrIdx].map((c) => String(c == null ? '' : c).trim());
-          // 二级表头兼容（1）：名称列可能在表头行上方（如「系统资料收集」的顾客姓名）
-          if (hdrIdx > 0) {
-            const above = rows[hdrIdx - 1];
-            const nameCol = above.findIndex((c) => { const s = norm(c); return s === '姓名' || s === '顾客姓名'; });
-            if (nameCol >= 0 && !(headers[nameCol] && norm(headers[nameCol]))) {
-              headers[nameCol] = String(above[nameCol] == null ? '' : above[nameCol]).trim();
-            }
-          }
-          // 二级表头兼容（2）：合并单元格的子表头在下方行（如「升单」→ 时间/方案/助教）
-          if (ws['!merges'] && hdrIdx + 1 < rows.length) {
-            const subRow = rows[hdrIdx + 1];
-            ws['!merges'].forEach((m) => {
-              if (m.s.r === hdrIdx && m.s.c < m.e.c) {
-                // 水平合并：用下一行的子表头替换
-                for (let c = m.s.c; c <= m.e.c; c++) {
-                  const subVal = String(subRow[c] == null ? '' : subRow[c]).trim();
-                  if (subVal) headers[c] = subVal;
-                }
+          // 每个 sheet 独立 try/catch，一个出错不影响其他
+          try {
+            const ws = wb.Sheets[name];
+            if (!ws) return;
+            const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+            if (!rows.length) return;
+            const hdrIdx = detectHeaderRow(rows);
+            if (hdrIdx < 0) return;                       // 该 sheet 无可识别字段，跳过
+            const headers = rows[hdrIdx].map((c) => String(c == null ? '' : c).trim());
+            // 二级表头兼容（1）：名称列可能在表头行上方（如「系统资料收集」的顾客姓名）
+            if (hdrIdx > 0 && rows[hdrIdx - 1]) {
+              const above = rows[hdrIdx - 1];
+              const nameCol = above.findIndex((c) => { const s = norm(c); return s === '姓名' || s === '顾客姓名'; });
+              if (nameCol >= 0 && !(headers[nameCol] && norm(headers[nameCol]))) {
+                headers[nameCol] = String(above[nameCol] == null ? '' : above[nameCol]).trim();
               }
-            });
-          }
-          const { map, keys, unmatched } = resolveKeysAuto(headers);
-          if (keys.length === 0) return;               // 表头行未匹配到任何字段
-          const ct = keys.some((k) => k.indexOf('t2_') === 0) ? '39800' : '5980';
-          for (let i = hdrIdx + 1; i < rows.length; i++) {
-            const r = rows[i];
-            if (!Array.isArray(r) || r.every((c) => c === '' || c == null)) continue;
-            const fields = {};
-            let nameVal = '';
-            headers.forEach((h, idx) => {
-              const key = map[h];
-              if (!key) return;
-              let v = r[idx];
-              if (v == null) v = '';
-              if (typeof v === 'string') v = v.trim();
-              if (DATE_KEYS.has(key)) v = fmtExcelDate(v);
-              fields[key] = v;
-              if (key === 't1_name' || key === 't2_name') nameVal = String(v);
-            });
-            if (!nameVal) continue;
-            const logs = extractLogs(fields);
-            // 升单自动识别：若「升单」任一子字段含"39800"，自动归为 39800 客户
-            let finalCt = ct;
-            if (ct === '5980' && detectUpgradeTo39800(fields)) finalCt = '39800';
-            parsed.push({
-              courseType: finalCt,
-              fields,
-              logs,
-              matched: Object.keys(map).map((h) => ({ excel: h, field: DB.keyToLabel(map[h]) })),
-              unmatched,
-            });
+            }
+            // 二级表头兼容（2）：合并单元格的子表头在下方行（如「升单」→ 时间/方案/助教）
+            if (ws['!merges'] && Array.isArray(ws['!merges']) && hdrIdx + 1 < rows.length) {
+              const subRow = rows[hdrIdx + 1];
+              if (subRow) {
+                ws['!merges'].forEach((m) => {
+                  if (m && m.s && m.e && m.s.r === hdrIdx && m.s.c < m.e.c) {
+                    for (let c = m.s.c; c <= m.e.c; c++) {
+                      const subVal = String(subRow[c] == null ? '' : subRow[c]).trim();
+                      if (subVal) headers[c] = subVal;
+                    }
+                  }
+                });
+              }
+            }
+            const { map, keys, unmatched } = resolveKeysAuto(headers);
+            if (keys.length === 0) return;               // 表头行未匹配到任何字段
+            const ct = keys.some((k) => k.indexOf('t2_') === 0) ? '39800' : '5980';
+            for (let i = hdrIdx + 1; i < rows.length; i++) {
+              const r = rows[i];
+              if (!Array.isArray(r) || r.every((c) => c === '' || c == null)) continue;
+              const fields = {};
+              let nameVal = '';
+              headers.forEach((h, idx) => {
+                const key = map[h];
+                if (!key) return;
+                let v = r[idx];
+                if (v == null) v = '';
+                if (typeof v === 'string') v = v.trim();
+                if (DATE_KEYS.has(key)) v = fmtExcelDate(v);
+                fields[key] = v;
+                if (key === 't1_name' || key === 't2_name') nameVal = String(v);
+              });
+              if (!nameVal) continue;
+              const logs = extractLogs(fields);
+              // 升单自动识别：若「升单」任一子字段含"39800"，自动归为 39800 客户
+              let finalCt = ct;
+              if (ct === '5980' && detectUpgradeTo39800(fields)) finalCt = '39800';
+              parsed.push({
+                courseType: finalCt,
+                fields,
+                logs,
+                matched: Object.keys(map).map((h) => ({ excel: h, field: DB.keyToLabel(map[h]) })),
+                unmatched,
+              });
+            }
+          } catch (sheetErr) {
+            sheetErrors.push('「' + name + '」' + sheetErr.message);
           }
         });
+        if (sheetErrors.length > 0 && parsed.length === 0) {
+          // 所有 sheet 都失败了
+          Toast.show('解析失败：' + sheetErrors.join('；'), 'error'); return;
+        } else if (sheetErrors.length > 0) {
+          // 部分 sheet 失败，有部分数据可用
+          console.warn('Import: 部分sheet解析跳过:', sheetErrors);
+        }
         if (parsed.length === 0) { Toast.show('未识别到有效学员（需包含「姓名 / 顾客姓名」列）', 'error'); return; }
         Router.go('import-preview');
       } catch (err) {
         Toast.show('解析失败：' + err.message, 'error');
       }
     };
+    reader.onerror = () => { Toast.show('文件读取失败，请检查文件是否损坏或被占用', 'error'); };
     reader.readAsArrayBuffer(file);
   }
 
