@@ -342,6 +342,8 @@ const DB = (function () {
     student.referrer = (f.m1_referrer || '-').toString();
     student.wechatDate = (f.m1_wechatDate || '').toString();
     student.classDate = (f.m1_classDate || '').toString();
+    // 上课剩余次数（顶层属性，独立维护，不属于 Excel 表头）
+    student.remainSessions = Math.max(0, Number(student.remainSessions) || 0);
     return student;
   }
 
@@ -365,6 +367,7 @@ const DB = (function () {
     // 张美琳：5980 报名，升单为 39800 → 全模块可见
     list.push(normalize({
       courseType: '39800',
+      remainSessions: 12,
       fields: {
         m1_seq: '1', m1_wechatDate: '2023-05-12', m1_wxid: 'zhangmeilin_888', m1_name: '张美琳',
         m1_comm1: '主动咨询，门店客流下滑，寻求拓客方案', m1_comm2: '发送门店案例视频，邀约到店',
@@ -389,6 +392,7 @@ const DB = (function () {
     // 王芳：纯 5980（仅前 4 模块）
     list.push(normalize({
       courseType: '5980',
+      remainSessions: 8,
       fields: {
         m1_seq: '2', m1_wechatDate: '2024-01-20', m1_wxid: 'wangfang_88', m1_name: '王芳',
         m1_comm1: '想提升门店业绩', m1_comm2: '参观同行动线，发好评视频',
@@ -403,6 +407,7 @@ const DB = (function () {
     // 李静：纯 5980
     list.push(normalize({
       courseType: '5980',
+      remainSessions: 6,
       fields: {
         m1_seq: '3', m1_wechatDate: '2024-04-01', m1_wxid: 'lijing_66', m1_name: '李静',
         m1_comm1: '抖音来的新客，对系统课有兴趣', m1_comm2: '发送系统课大纲',
@@ -417,6 +422,7 @@ const DB = (function () {
     // 赵晓彤：39800（全模块）
     list.push(normalize({
       courseType: '39800',
+      remainSessions: 10,
       fields: {
         m1_seq: '4', m1_wechatDate: '2023-09-01', m1_wxid: 'zhaoxiaotong', m1_name: '赵晓彤',
         m1_comm1: '老客转介绍，直接报系统课', m1_comm2: '发系统课权益',
@@ -764,6 +770,50 @@ const DB = (function () {
     return recs.map((r, i) => Object.assign({ id: i + 1 }, r));
   }
 
+  // ---------- 上课剩余次数（顶层属性，独立于 Excel 表头） ----------
+  function getSessions(id) {
+    const s = getById(id);
+    return s ? (Number(s.remainSessions) || 0) : 0;
+  }
+  function setSessions(id, n) {
+    const list = load();
+    const idx = list.findIndex((s) => Number(s.id) === Number(id));
+    if (idx >= 0) {
+      const v = Math.max(0, Math.floor(Number(n) || 0));
+      list[idx].remainSessions = v;
+      list[idx].updatedAt = today();
+      save();
+      return v;
+    }
+    return 0;
+  }
+  function deductSession(id) {
+    const list = load();
+    const idx = list.findIndex((s) => Number(s.id) === Number(id));
+    if (idx >= 0) {
+      const cur = Number(list[idx].remainSessions) || 0;
+      const v = Math.max(0, cur - 1);
+      list[idx].remainSessions = v;
+      list[idx].updatedAt = today();
+      save();
+      return v;
+    }
+    return 0;
+  }
+  function addSession(id) {
+    const list = load();
+    const idx = list.findIndex((s) => Number(s.id) === Number(id));
+    if (idx >= 0) {
+      const cur = Number(list[idx].remainSessions) || 0;
+      const v = cur + 1;
+      list[idx].remainSessions = v;
+      list[idx].updatedAt = today();
+      save();
+      return v;
+    }
+    return 0;
+  }
+
   // 顶部「数据概览」取值（仅 39800 模块字段有意义）
   // 顶部概览：按课程类型给出不同的平行对比视角（字段名均来自表头，不改）
   function getOverview(student) {
@@ -818,5 +868,7 @@ const DB = (function () {
     addLog, updateLog, removeLog, getLogsByStudent, getLogsByDate, getLogsInMonth, logStats,
     // 消费台账
     getConsumptions, consTotal, addConsumption, updateConsumption, removeConsumption,
+    // 上课剩余次数
+    getSessions, setSessions, deductSession, addSession,
   };
 })();

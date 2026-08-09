@@ -575,6 +575,36 @@ select.form-input { cursor: pointer; }
 .cons-chip-amount { font-family: var(--font-sans); font-size: 20px; font-weight: 800; color: var(--primary); }
 .cons-chip-hint { font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
 
+/* ========== 详情头部 · 剩余课时步进器（与消费胶囊并列） ========== */
+.sess-chip {
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 8px 18px;
+  background: #FFF; border: 1.5px solid var(--border);
+  border-radius: var(--radius-full); flex-shrink: 0;
+  box-shadow: 0 1px 4px var(--shadow);
+}
+.sess-chip-label { font-size: 12px; color: var(--text-tertiary); white-space: nowrap; }
+.sess-stepper { display: inline-flex; align-items: center; gap: 4px; }
+.sess-step-btn {
+  width: 26px; height: 26px; border-radius: 50%;
+  border: 1px solid var(--border); background: var(--surface);
+  color: var(--primary); font-size: 16px; font-weight: 700; line-height: 1;
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+  transition: all 0.15s; flex-shrink: 0;
+}
+.sess-step-btn:hover { border-color: var(--primary); background: var(--primary-hover-bg); }
+.sess-step-btn:active { transform: scale(0.92); }
+.sess-step-input {
+  width: 40px; height: 26px; text-align: center;
+  border: 1px solid var(--border); border-radius: 6px;
+  font-family: var(--font-sans); font-size: 16px; font-weight: 800; color: var(--primary);
+  background: #FFF; padding: 0; -moz-appearance: textfield;
+}
+.sess-step-input::-webkit-outer-spin-button,
+.sess-step-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.sess-step-input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-hover-bg); }
+.sess-chip-unit { font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
+
 /* ========== 消费台账弹窗 ========== */
 .ledger-card { max-width: 480px; }
 .ledger-list { max-height: 320px; overflow-y: auto; margin: var(--space-lg) 0; display: flex; flex-direction: column; gap: 8px; }

@@ -56,6 +56,7 @@ const DetailPage = (function () {
             '<div class="detail-name-row">' +
               '<h2>' + (s.name || '未命名') + '</h2>' +
               consChipHtml(s, canEdit) +
+              sessChipHtml(s) +
             '</div>' +
             '<div class="detail-meta">' +
               (s.level ? '<span class="tag ' + levelTag + '">' + s.level + '类 · ' + s.dealStatus + '</span>' : '<span class="tag tag-outline">' + s.dealStatus + '</span>') +
@@ -87,6 +88,20 @@ const DetailPage = (function () {
       '<span class="cons-chip-label">消费总金额</span>' +
       '<span class="cons-chip-amount">¥' + Number(total).toLocaleString() + '</span>' +
       '<span class="cons-chip-hint">' + (count ? ('查看 ' + count + ' 笔记录 ›') : '点击添加记录 ›') + '</span>' +
+    '</div>';
+  }
+
+  // 详情头部「剩余课时」步进器：显示剩余次数，− 扣1次 / + 补1次，数字可点改
+  function sessChipHtml(s) {
+    const n = DB.getSessions(s.id);
+    return '<div class="sess-chip">' +
+      '<span class="sess-chip-label">剩余课时</span>' +
+      '<div class="sess-stepper">' +
+        '<button class="sess-step-btn" type="button" title="扣 1 次课" onclick="DetailPage.stepSession(-1)">−</button>' +
+        '<input class="sess-step-input" type="number" min="0" value="' + n + '" title="点击可修改剩余次数" onchange="DetailPage.setSession(this.value)">' +
+        '<button class="sess-step-btn" type="button" title="补 1 次课" onclick="DetailPage.stepSession(1)">+</button>' +
+      '</div>' +
+      '<span class="sess-chip-unit">次</span>' +
     '</div>';
   }
 
@@ -300,6 +315,21 @@ const DetailPage = (function () {
     render(currentId);
   }
 
+  // ---------- 上课剩余次数 ----------
+  function stepSession(delta) {
+    if (!Auth.can('edit')) { Toast.show('无编辑权限', 'error'); return; }
+    const v = delta < 0 ? DB.deductSession(currentId) : DB.addSession(currentId);
+    render(currentId);
+    Toast.show((delta < 0 ? '已扣除 1 次课，' : '已补充 1 次课，') + '剩余 ' + v + ' 次', 'success');
+  }
+
+  function setSession(val) {
+    if (!Auth.can('edit')) { Toast.show('无编辑权限', 'error'); return; }
+    const v = DB.setSessions(currentId, val);
+    render(currentId);
+    Toast.show('剩余课时已设为 ' + v + ' 次', 'success');
+  }
+
   // ---------- 消费台账 ----------
   function openLedger() {
     const s = DB.getById(currentId);
@@ -410,6 +440,7 @@ const DetailPage = (function () {
   }
 
   return { render, startEdit, cancelEdit, saveEdit, deleteStudent, openUpgrade, confirmUpgrade,
+    stepSession, setSession,
     openLedger, renderLedger, saveConsRecord, editConsRecord, cancelConsEdit, deleteConsRecord };
 })();
 
