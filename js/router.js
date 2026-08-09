@@ -10,6 +10,7 @@ const Router = (function () {
     'entry-manual': 'content-entry-manual',
     'entry-import': 'content-entry-import',
     'import-preview': 'content-import-preview',
+    'ledger': 'content-ledger',
     'components': 'content-components',
   };
   const renderers = {};

@@ -107,6 +107,7 @@
     <div class="content-page hidden" id="content-entry-manual"></div>
     <div class="content-page hidden" id="content-entry-import"></div>
     <div class="content-page hidden" id="content-import-preview"></div>
+    <div class="content-page hidden" id="content-ledger"></div>
 
     <!-- 模板管理（静态展示） -->
     <div class="content-page hidden" id="content-components">
@@ -208,26 +209,44 @@
   </div>
 </div>
 
-<!-- Consumption Ledger Modal -->
-<div class="modal-overlay" id="ledger-modal">
-  <div class="modal-card ledger-card">
-    <button class="modal-close" type="button" onclick="Modal.close('ledger-modal')">&times;</button>
-    <div class="modal-title" id="ledger-title">消费台账</div>
-    <div class="modal-subtitle" id="ledger-sub"></div>
-    <div class="ledger-list" id="ledger-list"></div>
-    <div class="ledger-form" id="ledger-form">
-      <div class="ledger-form-row">
-        <input type="date" class="form-input ledger-date" id="ledger-date" placeholder="日期">
-        <input type="number" class="form-input ledger-amount" id="ledger-amount" placeholder="金额（元）" min="0" step="0.01">
-      </div>
-      <input type="text" class="form-input ledger-note" id="ledger-note" placeholder="备注（如：报名 5980 课程 / 复购套盒 / 年度顾问）">
-      <div class="ledger-form-actions">
-        <button class="btn btn-outline btn-sm" id="ledger-cancel" type="button" style="display:none" onclick="DetailPage.cancelConsEdit()">取消</button>
-        <button class="btn btn-primary btn-sm" id="ledger-save" type="button" onclick="DetailPage.saveConsRecord()">添加记录</button>
-      </div>
+<!-- 详情页 · 手动调整弹窗（仅管理员） -->
+<div class="modal-overlay" id="adjust-modal">
+  <div class="modal-card">
+    <button class="modal-close" type="button" onclick="Modal.close('adjust-modal')">&times;</button>
+    <div class="modal-title">手动调整 — <span id="adjust-name"></span></div>
+    <div class="modal-subtitle">调整后数据将自动同步至「课程流水」</div>
+    <div class="adjust-current" id="adjust-current"></div>
+    <div class="auth-form" style="margin-top:16px;">
+      <div class="form-group"><label class="form-label">消费金额 调整（可填正/负数，如 +500 或 -200）</label><input type="number" class="form-input" id="adjust-amount" placeholder="0"></div>
+      <div class="form-group"><label class="form-label">剩余课时 调整（可填正/负数，如 +2 或 -1）</label><input type="number" class="form-input" id="adjust-sessions" placeholder="0"></div>
+      <div class="form-group"><label class="form-label">调整说明</label><input type="text" class="form-input" id="adjust-note" placeholder="如：补录历史欠款 / 课时纠错"></div>
     </div>
     <div class="modal-actions">
-      <button class="btn btn-outline" type="button" onclick="Modal.close('ledger-modal')">关闭</button>
+      <button class="btn btn-outline" type="button" onclick="Modal.close('adjust-modal')">取消</button>
+      <button class="btn btn-primary" type="button" onclick="DetailPage.saveAdjust()">确认调整</button>
+    </div>
+  </div>
+</div>
+
+<!-- 课程流水 · 新增/编辑购买记录弹窗（仅管理员） -->
+<div class="modal-overlay" id="purchase-modal">
+  <div class="modal-card ledger-card">
+    <button class="modal-close" type="button" onclick="Modal.close('purchase-modal')">&times;</button>
+    <div class="modal-title" id="purchase-title">新增购买记录</div>
+    <div class="modal-subtitle">购买记录将自动同步至学员详情的「消费总金额」与「剩余课时」</div>
+    <div class="auth-form" style="margin-top:16px;">
+      <div class="form-group"><label class="form-label">学员</label><select class="form-input" id="purchase-student"></select></div>
+      <div class="form-group"><label class="form-label">消费时间</label><input type="date" class="form-input" id="purchase-date"></div>
+      <div class="form-group"><label class="form-label">消费内容（含「x数量」将自动计入课时，如：身体 x10）</label><input type="text" class="form-input" id="purchase-content" placeholder="如：身体 x10 / 抗衰套盒"></div>
+      <div class="form-group"><label class="form-label">类别</label><select class="form-input" id="purchase-category"><option value="项目">项目</option><option value="套品">套品</option></select></div>
+      <div class="form-group"><label class="form-label">消费金额（元）</label><input type="number" class="form-input" id="purchase-amount" min="0" step="0.01" placeholder="如：9800"></div>
+      <div class="form-group"><label class="form-label">支付方式</label><input type="text" class="form-input" id="purchase-pay" placeholder="微信 / 支付宝 / 银行 / 现金（自由填写）"></div>
+      <div class="form-group"><label class="form-label">活动码</label><input type="text" class="form-input" id="purchase-act" placeholder="可选"></div>
+      <div class="form-group"><label class="form-label">备注</label><input type="text" class="form-input" id="purchase-note" placeholder="可选"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" type="button" id="purchase-cancel" style="display:none" onclick="LedgerPage.cancelPurchase()">取消</button>
+      <button class="btn btn-primary" type="button" id="purchase-save" onclick="LedgerPage.savePurchase()">添加记录</button>
     </div>
   </div>
 </div>
@@ -244,6 +263,7 @@
 <script src="./js/entry.js"></script>
 <script src="./js/import.js"></script>
 <script src="./js/export.js"></script>
+<script src="./js/ledger.js"></script>
 <script src="./js/app.js"></script>
 
 </body>

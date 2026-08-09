@@ -3,17 +3,17 @@
  * 全局对象：Auth
  *
  * 权限矩阵：
- *   管理员 admin   : 查询 + 录入 + 升单 + 编辑 + 删除 + 导出
- *   销售   sales   : 查询 + 录入 + 升单 + 导出（无编辑、无删除）
- *   其他   viewer  : 仅查询 + 导出（无录入、升单、编辑、删除）
+ *   管理员 admin   : 查询 + 录入 + 升单 + 编辑 + 删除 + 导出 + 课程流水增改删
+ *   销售   sales   : 查询 + 录入 + 升单 + 编辑学员信息 + 导出（无删除学员、无课程流水增改删）
+ *   其他   viewer  : 仅查询 + 导出 + 课程流水查看（无录入、升单、编辑、删除、流水增改删）
  * ============================================================ */
 const Auth = (function () {
   const KEY = 'rose_life_auth_v1';
   const PERMISSIONS = {
-    admin:  { view: true,  search: true,  export: true, entry: true,  upgrade: true,  edit: true,  delete: true  },
-    // 销售：可查询/录入/升单/导出/编辑学员信息与消费记录，但无删除学员权限
-    sales:  { view: true,  search: true,  export: true, entry: true,  upgrade: true,  edit: true,  delete: false },
-    viewer: { view: true,  search: true,  export: true, entry: false, upgrade: false, edit: false, delete: false },
+    admin:  { view: true,  search: true,  export: true, entry: true,  upgrade: true,  edit: true,  delete: true,  ledgerEdit: true  },
+    // 销售：可查询/录入/升单/导出/编辑学员信息，但无删除学员、无课程流水增改删权限
+    sales:  { view: true,  search: true,  export: true, entry: true,  upgrade: true,  edit: true,  delete: false, ledgerEdit: false },
+    viewer: { view: true,  search: true,  export: true, entry: false, upgrade: false, edit: false, delete: false, ledgerEdit: false },
   };
   const ROLE_LABELS = { admin: '管理员', sales: '销售', viewer: '其他账号' };
   const ROLE_AVATAR = { admin: '管', sales: '销', viewer: '查' };
@@ -94,12 +94,14 @@ const Auth = (function () {
       return [
         { page: 'list', label: '学员列表', icon: 'M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z' },
         { page: 'entry-import', label: '导入数据', icon: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12' },
+        { page: 'ledger', label: '课程流水', icon: 'M9 17V9a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v8M9 13h6M5 21h14' },
         logoutItem,
       ];
     }
     if (current.role === 'viewer') {
       return [
         { page: 'list', label: '学员列表', icon: 'M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z' },
+        { page: 'ledger', label: '课程流水', icon: 'M9 17V9a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v8M9 13h6M5 21h14' },
         logoutItem,
       ];
     }
@@ -107,6 +109,7 @@ const Auth = (function () {
     return [
       { page: 'list', label: '学员列表', icon: 'M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z' },
       { page: 'entry-import', label: '导入数据', icon: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12' },
+      { page: 'ledger', label: '课程流水', icon: 'M9 17V9a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v8M9 13h6M5 21h14' },
       { page: 'components', label: '模板管理', icon: 'M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z' },
       { page: 'logout', label: '退出登录', icon: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9', logout: true },
     ];

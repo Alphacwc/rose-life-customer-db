@@ -36,6 +36,7 @@ const DetailPage = (function () {
     actions += '<button class="btn btn-outline" onclick="CalendarPage.open(' + currentId + ')"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>跟进日历</button>';
     actions += '<button class="btn btn-outline" onclick="Router.go(\'list\')">返回列表</button>';
     if (canUpgrade && s.courseType !== '39800') actions += '<button class="btn btn-primary" onclick="DetailPage.openUpgrade()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>升单为 39800 系统课</button>';
+    if (Auth.can('ledgerEdit')) actions += '<button class="btn btn-outline" onclick="DetailPage.openAdjust()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>手动调整金额/课时</button>';
 
     // 顶部数据概览（仅 39800 有跨年对比条；5980 无序列数据，概览信息已在头部 meta 行展示）
     const ov = DB.getOverview(s);
@@ -55,7 +56,7 @@ const DetailPage = (function () {
           '<div class="detail-info-col">' +
             '<div class="detail-name-row">' +
               '<h2>' + (s.name || '未命名') + '</h2>' +
-              consChipHtml(s, canEdit) +
+              consChipHtml(s) +
               sessChipHtml(s) +
             '</div>' +
             '<div class="detail-meta">' +
@@ -80,27 +81,23 @@ const DetailPage = (function () {
     return '<div class="info-item"><div class="label">' + label + '</div><div class="value">' + (value == null || value === '' ? '-' : escapeHtml(String(value))) + '</div></div>';
   }
 
-  // 详情头部「消费总金额」胶囊：显示累计和，点击打开台账（受编辑权限影响增改删按钮）
-  function consChipHtml(s, canEdit) {
-    const total = DB.consTotal(s.id);
-    const count = DB.getConsumptions(s.id).length;
-    return '<div class="cons-chip" role="button" tabindex="0" title="' + (canEdit ? '点击查看 / 编辑消费记录' : '点击查看消费记录') + '" onclick="DetailPage.openLedger()">' +
+  // 详情头部「消费总金额」胶囊：只读，来自课程流水聚合；点击进入流水页查看
+  function consChipHtml(s) {
+    const t = DB.ledgerTotal(s.id);
+    const count = DB.getLedger(s.id).length;
+    return '<div class="cons-chip" role="button" tabindex="0" title="点击查看课程流水" onclick="Router.go(\'ledger\')">' +
       '<span class="cons-chip-label">消费总金额</span>' +
-      '<span class="cons-chip-amount">¥' + Number(total).toLocaleString() + '</span>' +
-      '<span class="cons-chip-hint">' + (count ? ('查看 ' + count + ' 笔记录 ›') : '点击添加记录 ›') + '</span>' +
+      '<span class="cons-chip-amount">¥' + Number(t.amount).toLocaleString() + '</span>' +
+      '<span class="cons-chip-hint">' + (count ? ('查看 ' + count + ' 笔流水 ›') : '暂无流水 ›') + '</span>' +
     '</div>';
   }
 
-  // 详情头部「剩余课时」步进器：显示剩余次数，− 扣1次 / + 补1次，数字可点改
+  // 详情头部「剩余课时」胶囊：只读，由课程流水自动同步（含初始化课时 + 购买/调整差额）
   function sessChipHtml(s) {
-    const n = DB.getSessions(s.id);
-    return '<div class="sess-chip">' +
+    const t = DB.ledgerTotal(s.id);
+    return '<div class="sess-chip" title="由课程流水自动同步（只读）">' +
       '<span class="sess-chip-label">剩余课时</span>' +
-      '<div class="sess-stepper">' +
-        '<button class="sess-step-btn" type="button" title="扣 1 次课" onclick="DetailPage.stepSession(-1)">−</button>' +
-        '<input class="sess-step-input" type="number" min="0" value="' + n + '" title="点击可修改剩余次数" onchange="DetailPage.setSession(this.value)">' +
-        '<button class="sess-step-btn" type="button" title="补 1 次课" onclick="DetailPage.stepSession(1)">+</button>' +
-      '</div>' +
+      '<span class="sess-chip-amount">' + t.sessions + '</span>' +
       '<span class="sess-chip-unit">次</span>' +
     '</div>';
   }
@@ -315,133 +312,51 @@ const DetailPage = (function () {
     render(currentId);
   }
 
-  // ---------- 上课剩余次数 ----------
-  function stepSession(delta) {
-    if (!Auth.can('edit')) { Toast.show('无编辑权限', 'error'); return; }
-    const v = delta < 0 ? DB.deductSession(currentId) : DB.addSession(currentId);
-    render(currentId);
-    Toast.show((delta < 0 ? '已扣除 1 次课，' : '已补充 1 次课，') + '剩余 ' + v + ' 次', 'success');
-  }
-
-  function setSession(val) {
-    if (!Auth.can('edit')) { Toast.show('无编辑权限', 'error'); return; }
-    const v = DB.setSessions(currentId, val);
-    render(currentId);
-    Toast.show('剩余课时已设为 ' + v + ' 次', 'success');
-  }
-
-  // ---------- 消费台账 ----------
-  function openLedger() {
+  // ---------- 手动调整（仅管理员 ledgerEdit）----------
+  // 在详情页直接调整消费总金额 / 剩余课时，差额写入课程流水（type='adjust'），流水页可见
+  function openAdjust() {
     const s = DB.getById(currentId);
     if (!s) return;
-    const title = document.getElementById('ledger-title');
-    if (title) title.textContent = '消费台账 — ' + s.name;
-    consEditingId = null;
-    resetLedgerForm();
-    renderLedger();
-    refreshLedgerSub();
-    Modal.open('ledger-modal');
+    if (!Auth.can('ledgerEdit')) { Toast.show('无调整权限', 'error'); return; }
+    const t = DB.ledgerTotal(currentId);
+    const nm = document.getElementById('adjust-name');
+    if (nm) nm.textContent = s.name;
+    const cur = document.getElementById('adjust-current');
+    if (cur) cur.innerHTML = '当前消费总金额 <b>¥' + Number(t.amount).toLocaleString() + '</b> · 剩余课时 <b>' + t.sessions + '</b> 次';
+    setVal('adjust-amount', '');
+    setVal('adjust-sessions', '');
+    setVal('adjust-note', '');
+    Modal.open('adjust-modal');
   }
 
-  function refreshLedgerSub() {
-    const sub = document.getElementById('ledger-sub');
-    if (sub) sub.innerHTML = '累计消费金额 <b class="ledger-total">¥' + Number(DB.consTotal(currentId)).toLocaleString() + '</b> · 共 ' + DB.getConsumptions(currentId).length + ' 笔';
-  }
+  function setVal(id, v) { const el = document.getElementById(id); if (el) el.value = v == null ? '' : v; }
 
-  function renderLedger() {
-    const list = DB.getConsumptions(currentId);
-    const box = document.getElementById('ledger-list');
-    if (!box) return;
-    const canEdit = Auth.can('edit');
-    if (!list.length) {
-      box.innerHTML = '<div class="ledger-empty">暂无消费记录，' + (canEdit ? '可在下方添加第一笔。' : '后续可由有编辑权限的账号补录。') + '</div>';
-    } else {
-      box.innerHTML = list.map((c) => {
-        const acts = canEdit
-          ? '<div class="ledger-item-actions">' +
-              '<button class="btn btn-ghost btn-xs" type="button" onclick="DetailPage.editConsRecord(' + c.id + ')">编辑</button>' +
-              '<button class="btn btn-danger-ghost btn-xs" type="button" onclick="DetailPage.deleteConsRecord(' + c.id + ')">删除</button>' +
-            '</div>'
-          : '';
-        return '<div class="ledger-item' + (consEditingId === c.id ? ' is-editing' : '') + '">' +
-          '<div class="ledger-item-date">' + (c.date || '-') + '</div>' +
-          '<div class="ledger-item-amount">¥' + Number(c.amount || 0).toLocaleString() + '</div>' +
-          '<div class="ledger-item-note">' + (c.note ? escapeHtml(String(c.note)) : '<span class="muted">—</span>') + '</div>' +
-          acts +
-        '</div>';
-      }).join('');
+  function saveAdjust() {
+    const aEl = document.getElementById('adjust-amount');
+    const sEl = document.getElementById('adjust-sessions');
+    const nEl = document.getElementById('adjust-note');
+    const amtDelta = parseFloat(aEl ? aEl.value : '');
+    const sessDelta = parseFloat(sEl ? sEl.value : '');
+    if ((isNaN(amtDelta) || amtDelta === 0) && (isNaN(sessDelta) || sessDelta === 0)) {
+      Toast.show('请至少填写一项调整（可正可负）', 'error'); return;
     }
-    const form = document.getElementById('ledger-form');
-    if (form) form.style.display = canEdit ? '' : 'none';
-  }
-
-  function resetLedgerForm() {
-    const dateEl = document.getElementById('ledger-date');
-    if (dateEl && !dateEl.value) dateEl.value = new Date().toISOString().slice(0, 10);
-    const amtEl = document.getElementById('ledger-amount');
-    const noteEl = document.getElementById('ledger-note');
-    if (amtEl) amtEl.value = '';
-    if (noteEl) noteEl.value = '';
-    const saveBtn = document.getElementById('ledger-save');
-    const cancelBtn = document.getElementById('ledger-cancel');
-    if (saveBtn) saveBtn.textContent = '添加记录';
-    if (cancelBtn) cancelBtn.style.display = 'none';
-  }
-
-  function saveConsRecord() {
-    const dateEl = document.getElementById('ledger-date');
-    const amtEl = document.getElementById('ledger-amount');
-    const noteEl = document.getElementById('ledger-note');
-    const amount = parseFloat(amtEl.value);
-    if (isNaN(amount) || amount <= 0) { Toast.show('请输入有效金额', 'error'); return; }
-    const date = dateEl.value || new Date().toISOString().slice(0, 10);
-    const note = noteEl.value.trim();
-    if (consEditingId) {
-      DB.updateConsumption(consEditingId, { date: date, amount: amount, note: note });
-      Toast.show('已更新该笔消费', 'success');
-    } else {
-      DB.addConsumption(currentId, { date: date, amount: amount, note: note });
-      Toast.show('已添加消费记录', 'success');
-    }
-    consEditingId = null;
-    resetLedgerForm();
-    render(currentId); // 刷新详情头部累计金额
-    renderLedger();
-    refreshLedgerSub();
-  }
-
-  function editConsRecord(id) {
-    const rec = DB.getConsumptions(currentId).find((c) => Number(c.id) === Number(id));
-    if (!rec) return;
-    consEditingId = Number(id);
-    document.getElementById('ledger-date').value = rec.date || '';
-    document.getElementById('ledger-amount').value = rec.amount || '';
-    document.getElementById('ledger-note').value = rec.note || '';
-    const saveBtn = document.getElementById('ledger-save');
-    const cancelBtn = document.getElementById('ledger-cancel');
-    if (saveBtn) saveBtn.textContent = '保存修改';
-    if (cancelBtn) cancelBtn.style.display = '';
-    renderLedger();
-  }
-
-  function cancelConsEdit() {
-    consEditingId = null;
-    resetLedgerForm();
-    renderLedger();
-  }
-
-  function deleteConsRecord(id) {
-    if (!confirm('确定删除这笔消费记录吗？此操作不可恢复。')) return;
-    DB.removeConsumption(id);
-    Toast.show('已删除该笔消费记录', 'success');
+    const note = (nEl && nEl.value ? nEl.value.trim() : '') || '手动调整';
+    DB.addLedger({
+      studentId: currentId,
+      type: 'adjust',
+      content: '手动调整',
+      amount: isNaN(amtDelta) ? 0 : amtDelta,
+      sessions: isNaN(sessDelta) ? 0 : sessDelta,
+      category: '调整',
+      note: note,
+    });
+    Modal.close('adjust-modal');
+    Toast.show('已同步调整至课程流水', 'success');
     render(currentId);
-    renderLedger();
-    refreshLedgerSub();
   }
 
   return { render, startEdit, cancelEdit, saveEdit, deleteStudent, openUpgrade, confirmUpgrade,
-    stepSession, setSession,
-    openLedger, renderLedger, saveConsRecord, editConsRecord, cancelConsEdit, deleteConsRecord };
+    openAdjust, saveAdjust };
 })();
 
 Router.register('detail', (id) => DetailPage.render(id));

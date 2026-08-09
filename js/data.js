@@ -688,86 +688,146 @@ const DB = (function () {
   }
 
   // ============================================================
-  // 消费台账（consumptions）— 关联学员，累计消费记录
-  // 结构: { id, studentId, date(YYYY-MM-DD), amount(Number), note }
-  // 独立存储，累计金额 = 各记录金额之和（与 m1 成交金额单字段区分）
+  // 课程流水（ledger）— 关联学员，主数据源：消费总金额 + 剩余课时
+  // 结构:
+  //  { id:'GD0001', studentId, type:'purchase'|'adjust'|'init',
+  //    date(YYYY-MM-DD), content, amount(Number 可正可负),
+  //    sessions(Number 可正可负), category:'项目'|'套品'|'调整'|'初始',
+  //    payMethod, activityCode, note, createdAt }
+  // 消费总金额 = Σ amount；剩余课时 = Σ sessions（全部记录累加，含初始化）
   // ============================================================
-  const CONS_KEY = 'rose_life_consumptions_v1';
-  let consCache = null;
+  const LEDGER_KEY = 'rose_life_ledger_v1';
+  let ledgerCache = null;
 
-  function loadCons() {
-    if (consCache) return consCache;
-    const raw = localStorage.getItem(CONS_KEY);
+  function loadLedger() {
+    if (ledgerCache) return ledgerCache;
+    const raw = localStorage.getItem(LEDGER_KEY);
     if (raw) {
-      try { consCache = JSON.parse(raw); } catch (e) { consCache = null; }
+      try { ledgerCache = JSON.parse(raw); } catch (e) { ledgerCache = null; }
     }
-    if (!consCache || !Array.isArray(consCache) || consCache.length === 0) {
-      consCache = seedCons();
-      saveCons();
+    if (!ledgerCache || !Array.isArray(ledgerCache) || ledgerCache.length === 0) {
+      ledgerCache = seedLedger();
+      saveLedger();
     }
-    return consCache;
+    return ledgerCache;
+  }
+  function saveLedger() { localStorage.setItem(LEDGER_KEY, JSON.stringify(ledgerCache)); }
+
+  // 自增单号：GD + 4 位补零（后续如需换规则改这里即可）
+  function nextLedgerNo() {
+    const list = loadLedger();
+    let max = 0;
+    list.forEach((r) => { const m = String(r.id || '').match(/GD(\d+)/); if (m) max = Math.max(max, parseInt(m[1], 10)); });
+    return 'GD' + String(max + 1).padStart(4, '0');
   }
 
-  function saveCons() { localStorage.setItem(CONS_KEY, JSON.stringify(consCache)); }
-
-  function nextConsId() {
-    const list = loadCons();
-    return list.reduce((m, c) => Math.max(m, Number(c.id) || 0), 0) + 1;
+  // 从消费内容解析课时数（如「身体 x10」→ 10）
+  function parseSessions(content) {
+    if (!content) return 0;
+    const m = String(content).match(/[xX]\s*(\d+)/);
+    return m ? parseInt(m[1], 10) : 0;
   }
 
-  function getConsumptions(studentId) {
-    return loadCons()
-      .filter((c) => Number(c.studentId) === Number(studentId))
+  // 全部流水（不分学员），用于流水页总览
+  function getAllLedger() { return loadLedger().slice(); }
+
+  // 某学员的流水（按时间倒序）
+  function getLedger(studentId) {
+    return loadLedger()
+      .filter((r) => Number(r.studentId) === Number(studentId))
       .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   }
 
-  function consTotal(studentId) {
-    return getConsumptions(studentId).reduce((s, c) => s + (Number(c.amount) || 0), 0);
+  // 聚合：消费总金额 + 剩余课时（全部记录累加）
+  function ledgerTotal(studentId) {
+    const recs = getLedger(studentId);
+    let amount = 0, sessions = 0;
+    recs.forEach((r) => { amount += Number(r.amount) || 0; sessions += Number(r.sessions) || 0; });
+    return { amount, sessions };
   }
 
-  function addConsumption(studentId, partial) {
-    const list = loadCons();
-    const rec = Object.assign({ id: nextConsId(), studentId: Number(studentId), date: today(), amount: 0, note: '' }, partial);
-    rec.studentId = Number(studentId);
+  function addLedger(partial) {
+    const list = loadLedger();
+    const type = partial.type || 'purchase';
+    const content = (partial.content || '').trim();
+    const sessions = type === 'purchase'
+      ? (partial.sessions !== undefined && partial.sessions !== '' && !isNaN(Number(partial.sessions)) ? Number(partial.sessions) : parseSessions(content))
+      : (Number(partial.sessions) || 0);
+    const rec = {
+      id: nextLedgerNo(),
+      studentId: Number(partial.studentId),
+      type: type,
+      date: partial.date || today(),
+      content: content,
+      amount: Number(partial.amount) || 0,
+      sessions: sessions,
+      category: partial.category || (type === 'purchase' ? '项目' : (type === 'init' ? '初始' : '调整')),
+      payMethod: (partial.payMethod || '').trim(),
+      activityCode: (partial.activityCode || '').trim(),
+      note: (partial.note || '').trim(),
+      createdAt: nowTs(),
+    };
     list.push(rec);
-    saveCons();
+    saveLedger();
     return rec;
   }
 
-  function updateConsumption(id, patch) {
-    const list = loadCons();
-    const idx = list.findIndex((c) => Number(c.id) === Number(id));
+  function updateLedger(id, patch) {
+    const list = loadLedger();
+    const idx = list.findIndex((r) => String(r.id) === String(id));
     if (idx >= 0) {
-      list[idx] = Object.assign({}, list[idx], patch);
-      saveCons();
+      const merged = Object.assign({}, list[idx], patch);
+      if (merged.type === 'purchase') {
+        merged.sessions = (patch.sessions !== undefined && patch.sessions !== '' && !isNaN(Number(patch.sessions)))
+          ? Number(patch.sessions) : parseSessions(merged.content);
+      }
+      if (patch.amount !== undefined) merged.amount = Number(patch.amount) || 0;
+      list[idx] = merged;
+      saveLedger();
       return list[idx];
     }
     return null;
   }
 
-  function removeConsumption(id) {
-    const list = loadCons();
-    const idx = list.findIndex((c) => Number(c.id) === Number(id));
-    if (idx >= 0) { list.splice(idx, 1); saveCons(); return true; }
+  function removeLedger(id) {
+    const list = loadLedger();
+    const idx = list.findIndex((r) => String(r.id) === String(id));
+    if (idx >= 0) { list.splice(idx, 1); saveLedger(); return true; }
     return false;
   }
 
-  function seedCons() {
-    const recs = [
-      // 张美琳（id 1）：报名 → 升级 39800 → 复购套盒 → 年度顾问
-      { studentId: 1, date: '2023-06-01', amount: 5980, note: '报名 5980 课程' },
-      { studentId: 1, date: '2024-03-15', amount: 33820, note: '升级 39800 系统课' },
-      { studentId: 1, date: '2024-09-10', amount: 12000, note: '复购抗衰套盒' },
-      { studentId: 1, date: '2025-05-20', amount: 8000, note: '年度顾问增值包' },
-      // 赵晓彤（id 4）
-      { studentId: 4, date: '2023-09-20', amount: 5980, note: '报名 5980 课程' },
-      { studentId: 4, date: '2024-01-10', amount: 33820, note: '升级 39800 系统课' },
-      { studentId: 4, date: '2024-06-15', amount: 15000, note: '私域顾问服务' },
-      // 王芳（id 2）
-      { studentId: 2, date: '2024-02-10', amount: 5980, note: '报名 5980 课程' },
-      // 李静（id 3）：跟进中，暂无消费记录
-    ];
-    return recs.map((r, i) => Object.assign({ id: i + 1 }, r));
+  function studentName(id) {
+    const s = getById(id);
+    return s ? (s.name || ('#' + id)) : ('#' + id);
+  }
+
+  function seedLedger() {
+    const recs = [];
+    let no = 1;
+    const push = (o) => recs.push(Object.assign({ id: 'GD' + String(no++).padStart(4, '0'), type: 'purchase', category: '项目', payMethod: '', activityCode: '', note: '', createdAt: nowTs() }, o));
+    // 张美琳（id 1）：报名 → 升级 39800 → 复购套盒 → 年度顾问
+    push({ studentId: 1, date: '2023-06-01', content: '报名 5980 课程', amount: 5980 });
+    push({ studentId: 1, date: '2024-03-15', content: '升级 39800 系统课', amount: 33820 });
+    push({ studentId: 1, date: '2024-09-10', content: '复购抗衰套盒', amount: 12000 });
+    push({ studentId: 1, date: '2025-05-20', content: '年度顾问增值包', amount: 8000 });
+    // 赵晓彤（id 4）
+    push({ studentId: 4, date: '2023-09-20', content: '报名 5980 课程', amount: 5980 });
+    push({ studentId: 4, date: '2024-01-10', content: '升级 39800 系统课', amount: 33820 });
+    push({ studentId: 4, date: '2024-06-15', content: '私域顾问服务', amount: 15000 });
+    // 王芳（id 2）
+    push({ studentId: 2, date: '2024-02-10', content: '报名 5980 课程', amount: 5980 });
+    // 李静（id 3）：跟进中，暂无消费记录
+    // 初始化剩余课时（type='init'，仅贡献剩余课时，金额 0）
+    const initSessions = { 1: 12, 2: 8, 3: 6, 4: 10 };
+    Object.keys(initSessions).forEach((sid) => {
+      recs.push({
+        id: 'GD' + String(no++).padStart(4, '0'), type: 'init', category: '初始',
+        studentId: Number(sid), date: today(), content: '课时初始化',
+        amount: 0, sessions: initSessions[sid],
+        payMethod: '', activityCode: '', note: '系统初始剩余课时', createdAt: nowTs(),
+      });
+    });
+    return recs;
   }
 
   // ---------- 上课剩余次数（顶层属性，独立于 Excel 表头） ----------
@@ -866,8 +926,9 @@ const DB = (function () {
     setCourseType, upgradeTo39800, stats,
     // 每日跟进日志
     addLog, updateLog, removeLog, getLogsByStudent, getLogsByDate, getLogsInMonth, logStats,
-    // 消费台账
-    getConsumptions, consTotal, addConsumption, updateConsumption, removeConsumption,
+    // 课程流水（ledger）
+    getAllLedger, getLedger, ledgerTotal, addLedger, updateLedger, removeLedger,
+    nextLedgerNo, parseSessions, studentName,
     // 上课剩余次数
     getSessions, setSessions, deductSession, addSession,
   };
