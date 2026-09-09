@@ -104,7 +104,7 @@ const LedgerPage = (function () {
     }
     const head = '<div class="ledger-row ledger-head">' +
       '<div class="lc-type">类型</div><div class="lc-no">单号</div><div class="lc-stu">学员</div><div class="lc-date">消费时间</div>' +
-      '<div class="lc-content">消费内容</div><div class="lc-amount">消费金额</div><div class="lc-pay">支付方式</div>' +
+      '<div class="lc-content">消费内容</div><div class="lc-proj">项目</div><div class="lc-amount">消费金额</div><div class="lc-pay">支付方式</div>' +
       '<div class="lc-act">活动码</div><div class="lc-note">备注</div><div class="lc-op">操作</div></div>';
     const body = rows.map((r) => {
       const op = (canEdit() && r.type !== 'init')
@@ -120,11 +120,12 @@ const LedgerPage = (function () {
         '<div class="lc-stu">' + escapeHtml(DB.studentName(r.studentId)) + '</div>' +
         '<div class="lc-date">' + escapeHtml(r.date || '-') + '</div>' +
         '<div class="lc-content">' + escapeHtml(r.content || '-') + (r.sessions ? ' <span class="lc-sess">· ' + r.sessions + ' 次</span>' : '') + '</div>' +
+        '<div class="lc-proj">' + escapeHtml(r.project || '-') + '</div>' +
         '<div class="lc-amount ' + (r.amount < 0 ? 'neg' : '') + '">' + amt + '</div>' +
         '<div class="lc-pay">' + escapeHtml(r.payMethod || '-') + '</div>' +
         '<div class="lc-act">' + escapeHtml(r.activityCode || '-') + '</div>' +
         '<div class="lc-note">' + escapeHtml(r.note || '-') + '</div>' +
-        '<div class="lc-op">' + op + '</div>' +
+        '<div class="lc-op">' + op + (Auth.can('viewAuthor') && r.operatorName ? '<div class="lc-author muted">录入人：' + escapeHtml(r.operatorName) + '</div>' : '') + '</div>' +
       '</div>';
     }).join('');
     return head + body;
@@ -176,6 +177,8 @@ const LedgerPage = (function () {
     setVal('purchase-amount', rec ? rec.amount : '');
     const catSel = document.getElementById('purchase-category');
     if (catSel) catSel.value = rec ? rec.category : '项目';
+    const projSel = document.getElementById('purchase-project');
+    if (projSel) projSel.value = rec ? rec.project : '';
     setVal('purchase-pay', rec ? rec.payMethod : '');
     setVal('purchase-act', rec ? rec.activityCode : '');
     setVal('purchase-note', rec ? rec.note : '');
@@ -189,6 +192,7 @@ const LedgerPage = (function () {
     const contentEl = document.getElementById('purchase-content');
     const amountEl = document.getElementById('purchase-amount');
     const catEl = document.getElementById('purchase-category');
+    const projEl = document.getElementById('purchase-project');
     const payEl = document.getElementById('purchase-pay');
     const actEl = document.getElementById('purchase-act');
     const noteEl = document.getElementById('purchase-note');
@@ -204,6 +208,7 @@ const LedgerPage = (function () {
       content: content,
       amount: amount,
       category: catEl ? catEl.value : '项目',
+      project: projEl ? projEl.value.trim() : '',
       payMethod: payEl ? payEl.value.trim() : '',
       activityCode: actEl ? actEl.value.trim() : '',
       note: noteEl ? noteEl.value.trim() : '',

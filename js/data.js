@@ -354,13 +354,125 @@ const DB = (function () {
     return normalize({ courseType, fields });
   }
 
-  // ---------- 存储 ----------
-  let cache = null;
+  // ---------- 云存储层（替换 localStorage：本地缓存 + 云函数同步） ----------
+  // 读操作同步取本地缓存（保证现有业务代码零改动）；
+  // 写操作先更新本地缓存（UI 即时响应），再异步调用云函数同步到云端；
+  // 启动/登录后调用 DB.init() 从云拉取全量数据填充缓存。
+  // 依赖 window.Cloud（见 cloud.js）。若 Cloud 缺失或云不可用，自动回退本地种子。
+
+  let cache = null;            // 学员缓存
+  let ledgerCache = null;      // 流水缓存
+  let leadCache = null;        // 客资缓存（独立模块，与 students 互不引用）
+  let cloudReady = false;
+  const Cloud = (typeof window !== 'undefined' && window.Cloud) ? window.Cloud : null;
 
   function today() {
     const d = new Date();
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
+
+  // 云函数返回的学员行 → 本地记录（fields 来自 profile JSONB）
+  function rowToStudent(row) {
+    const rec = {
+      id: row.id,
+      courseType: row.courseType === '39800' ? '39800' : '5980',
+      fields: row.profile || {},
+    };
+    normalize(rec);
+    rec.id = row.id;
+    if (row.sessions != null) rec.remainSessions = Number(row.sessions) || 0;
+    rec.createdAt = row.createdAt ? String(row.createdAt) : today();
+    rec.updatedAt = row.updatedAt ? String(row.updatedAt) : today();
+    rec.createdByName = row.created_by_name || row.createdByName || '';
+    return rec;
+  }
+  // 云函数返回的流水行 → 本地记录
+  function rowToLedger(row) {
+    return {
+      id: row.no,
+      dbId: row.id,
+      studentId: Number(row.student_id),
+      type: row.type,
+      date: row.date ? String(row.date).slice(0, 10) : (row.created_at ? String(row.created_at).slice(0, 10) : ''),
+      content: row.content || '',
+      amount: Number(row.amount) || 0,
+      sessions: Number(row.sessions) || 0,
+      category: row.category || '',
+      project: row.project || '',
+      payMethod: row.pay_method || '',
+      activityCode: row.campaign_code || '',
+      note: row.remark || '',
+      operator: row.operator || '',
+      operatorName: row.operator_name || row.operatorName || '',
+      createdAt: row.created_at,
+    };
+  }
+
+  // 云函数返回的客资行 → 本地记录
+  function rowToLead(row) {
+    return {
+      id: row.id,
+      wechatId: row.wechatId || row.wechat_id || '',
+      name: row.name || '',
+      phone: row.phone || '',
+      tutor: row.tutor || '',
+      status: row.status || '跟进中',
+      createdBy: row.createdBy || row.created_by || '',
+      createdAt: row.createdAt || row.created_at || '',
+      updatedAt: row.updatedAt || row.updated_at || ''
+    };
+  }
+
+  // 异步初始化：从云拉取全量数据（启动/登录后必须 await）
+  async function init() {
+    if (!Cloud) { cache = seed(); ledgerCache = seedLedger(); leadCache = seedLeads(); loadLogs(); return; }
+    try {
+      const [stuRes, ledRes, leadRes] = await Promise.all([
+        Cloud.call('student_list', { full: true, pageSize: 200 }),
+        Cloud.call('ledger_list', { pageSize: 200 }),
+        Cloud.call('lead_list', {})
+      ]);
+      if (stuRes && stuRes.ok && Array.isArray(stuRes.list) && ledRes && ledRes.ok && Array.isArray(ledRes.list)) {
+        cache = stuRes.list.map(rowToStudent);
+        ledgerCache = ledRes.list.map(rowToLedger);
+        cloudReady = true;
+      } else {
+        console.warn('[DB] 云返回异常，回退本地种子：', stuRes && stuRes.error, ledRes && ledRes.error);
+        cache = seed(); ledgerCache = seedLedger();
+      }
+      // 客资表独立判断成败
+      if (leadRes && leadRes.ok && Array.isArray(leadRes.list)) {
+        leadCache = leadRes.list.map(rowToLead);
+      } else {
+        console.warn('[DB] 客资云返回异常，回退空集合：', leadRes && leadRes.error);
+        leadCache = seedLeads();
+      }
+      loadLogs();
+    } catch (e) {
+      console.error('[DB] 云初始化失败，使用本地种子：', e);
+      cache = seed(); ledgerCache = seedLedger(); leadCache = seedLeads(); loadLogs();
+    }
+  }
+
+  function ensureCache() { if (!cache) cache = []; return cache; }
+  function ensureLedger() { if (!ledgerCache) ledgerCache = []; return ledgerCache; }
+
+  // 兼容整数 ID（本地/种子）和 UUID 字符串（云端）
+  function nextId() {
+    const list = ensureCache();
+    if (!list.length) return 1;
+    const maxNum = list.reduce((m, s) => { const n = parseInt(s.id, 10); return !isNaN(n) && n > m ? n : m; }, 0);
+    if (maxNum > 0) return maxNum + 1;
+    return 'local_' + Date.now();
+  }
+  function nextLedgerNo() {
+    let max = 0;
+    ensureLedger().forEach((r) => { const m = String(r.id || '').match(/GD(\d+)/); if (m) max = Math.max(max, parseInt(m[1], 10)); });
+    return 'GD' + String(max + 1).padStart(4, '0');
+  }
+
+  function getAll() { return (cache || []).slice(); }
+  function getById(id) { return (cache || []).find((s) => String(s.id) === String(id)) || null; }
 
   function seed() {
     const list = [];
@@ -368,6 +480,7 @@ const DB = (function () {
     list.push(normalize({
       courseType: '39800',
       remainSessions: 12,
+      createdByName: '王校长',
       fields: {
         m1_seq: '1', m1_wechatDate: '2023-05-12', m1_wxid: 'zhangmeilin_888', m1_name: '张美琳',
         m1_comm1: '主动咨询，门店客流下滑，寻求拓客方案', m1_comm2: '发送门店案例视频，邀约到店',
@@ -393,6 +506,7 @@ const DB = (function () {
     list.push(normalize({
       courseType: '5980',
       remainSessions: 8,
+      createdByName: '王芳',
       fields: {
         m1_seq: '2', m1_wechatDate: '2024-01-20', m1_wxid: 'wangfang_88', m1_name: '王芳',
         m1_comm1: '想提升门店业绩', m1_comm2: '参观同行动线，发好评视频',
@@ -408,6 +522,7 @@ const DB = (function () {
     list.push(normalize({
       courseType: '5980',
       remainSessions: 6,
+      createdByName: '王芳',
       fields: {
         m1_seq: '3', m1_wechatDate: '2024-04-01', m1_wxid: 'lijing_66', m1_name: '李静',
         m1_comm1: '抖音来的新客，对系统课有兴趣', m1_comm2: '发送系统课大纲',
@@ -423,6 +538,7 @@ const DB = (function () {
     list.push(normalize({
       courseType: '39800',
       remainSessions: 10,
+      createdByName: '王校长',
       fields: {
         m1_seq: '4', m1_wechatDate: '2023-09-01', m1_wxid: 'zhaoxiaotong', m1_name: '赵晓彤',
         m1_comm1: '老客转介绍，直接报系统课', m1_comm2: '发系统课权益',
@@ -446,80 +562,260 @@ const DB = (function () {
     return list;
   }
 
-  function load() {
-    if (cache) return cache;
-    const raw = localStorage.getItem(KEY);
-    if (raw) {
-      try { cache = JSON.parse(raw); } catch (e) { cache = null; }
-    }
-    if (!cache || !Array.isArray(cache) || cache.length === 0) {
-      cache = seed();
-      save();
-    }
-    return cache;
+  // ---------- 学员写操作：本地缓存即时更新 + 云函数异步同步 ----------
+  // 本地记录 → 云函数入参 record
+  function toRecord(s) {
+    const f = s.fields || {};
+    return {
+      name: s.name || (f.m1_name || ''),
+      courseType: s.courseType || '5980',
+      wechatId: (f.m1_wxid || '').toString(),
+      phone: (f.m1_phone || '').toString(),
+      level: (f.m1_level || '').toString(),
+      sessions: Number(s.remainSessions) || 0,
+      fields: f,
+    };
   }
-
-  function save() { localStorage.setItem(KEY, JSON.stringify(cache)); }
-
-  function nextId() {
-    const list = load();
-    return list.reduce((m, s) => Math.max(m, Number(s.id) || 0), 0) + 1;
-  }
-
-  function getAll() { return load().slice(); }
-
-  function getById(id) {
-    return load().find((s) => Number(s.id) === Number(id)) || null;
+  // 安全异步同步（失败仅告警，不阻塞 UI）
+  function syncStudent(fn, payload) {
+    if (!Cloud) return;
+    (async () => { try { await Cloud.call(fn, payload); } catch (e) { console.error('[DB] ' + fn + ' 同步失败', e); } })();
   }
 
   function add(student) {
-    const list = load();
     normalize(student);
-    student.id = nextId();
+    student.id = nextId();          // 本地临时 id，云返回真实 id 后回写
     student.createdAt = today();
     student.updatedAt = today();
-    list.unshift(student);
-    save();
+    student.createdByName = (typeof Auth !== 'undefined' && Auth.username) ? Auth.username() : (student.createdByName || '');
+    ensureCache().unshift(student);
+    if (Cloud) {
+      (async () => {
+        try {
+          const res = await Cloud.call('student_add', { record: toRecord(student) });
+          if (res && res.ok && res.id) {
+            const local = (cache || []).find((s) => s.id === student.id);
+            if (local) local.id = res.id;
+          }
+        } catch (e) { console.error('[DB] student_add 同步失败', e); }
+      })();
+    }
     return student;
   }
 
   function update(id, patch) {
-    const list = load();
-    const idx = list.findIndex((s) => Number(s.id) === Number(id));
+    const list = ensureCache();
+    const idx = list.findIndex((s) => String(s.id) === String(id));
     if (idx >= 0) {
       const merged = Object.assign({}, list[idx], patch);
       if (patch.fields) merged.fields = Object.assign({}, list[idx].fields, patch.fields);
       normalize(merged);
       merged.updatedAt = today();
       list[idx] = merged;
-      save();
+      syncStudent('student_update', { id: String(merged.id), record: toRecord(merged) });
       return list[idx];
     }
     return null;
   }
 
   function remove(id) {
-    const list = load();
-    const idx = list.findIndex((s) => Number(s.id) === Number(id));
-    if (idx >= 0) { list.splice(idx, 1); save(); return true; }
+    const list = ensureCache();
+    const idx = list.findIndex((s) => String(s.id) === String(id));
+    if (idx >= 0) {
+      const [removed] = list.splice(idx, 1);
+      syncStudent('student_delete', { ids: [String(removed.id)] });
+      return true;
+    }
     return false;
   }
 
-  function removeMany(ids) {
-    const list = load();
-    const set = new Set(ids.map((i) => Number(i)));
-    const before = list.length;
-    cache = list.filter((s) => !set.has(Number(s.id)));
-    save();
+  // 仅移除本地缓存（不调云端），供"先云端后本地"模式使用
+  function removeManyLocal(ids) {
+    const set = new Set(ids.map((i) => String(i)));
+    const before = ensureCache().length;
+    cache = ensureCache().filter((s) => !set.has(String(s.id)));
     return before - cache.length;
+  }
+
+  function removeMany(ids) {
+    const set = new Set(ids.map((i) => String(i)));
+    const before = ensureCache().length;
+    cache = ensureCache().filter((s) => !set.has(String(s.id)));
+    syncStudent('student_delete', { ids: Array.from(set) });
+    return before - cache.length;
+  }
+
+  // ---------- 客资表（leads）—— 独立模块，与 students 互不引用 ----------
+  function ensureLeads() { if (!leadCache) leadCache = []; return leadCache; }
+
+  // 全部客资（无任何过滤）
+  function getAllLeads() { return (leadCache || []).slice(); }
+
+  // 按 id 查找
+  function getLeadById(id) { return (leadCache || []).find((l) => String(l.id) === String(id)) || null; }
+
+  // 客户端筛选（云端已按 keyword/status/tutor 筛过；这里用于离线回退 / 二次过滤）
+  function filterLeads(opts) {
+    const o = opts || {};
+    let list = getAllLeads();
+    if (o.status) list = list.filter((l) => l.status === o.status);
+    if (o.tutor)  list = list.filter((l) => l.tutor === o.tutor);
+    if (o.keyword && o.keyword.trim()) {
+      const kw = o.keyword.trim().toLowerCase();
+      list = list.filter((l) =>
+        (l.name || '').toLowerCase().includes(kw) ||
+        (l.wechatId || '').toLowerCase().includes(kw) ||
+        (l.phone || '').toLowerCase().includes(kw) ||
+        (l.tutor || '').toLowerCase().includes(kw)
+      );
+    }
+    return list;
+  }
+
+  // 安全异步同步（失败仅告警）
+  function syncLead(fn, payload) {
+    if (!Cloud) return;
+    (async () => { try { await Cloud.call(fn, payload); } catch (e) { console.error('[DB] ' + fn + ' 同步失败', e); } })();
+  }
+
+  // 客户端预查重（仅查客资表本地缓存；UI 上 OR 检测与云端一致）
+  function duplicateLeadLocal(record) {
+    const wx = String(record.wechatId || '').trim();
+    const ph = String(record.phone || '').trim();
+    if (!wx && !ph) return null;
+    const list = ensureLeads();
+    // 排除同 id（编辑自己不算重复）
+    const excludedId = record.id != null ? String(record.id) : null;
+    for (const l of list) {
+      if (excludedId && String(l.id) === excludedId) continue;
+      if (wx && String(l.wechatId || '').trim() === wx) return l;
+      if (ph && String(l.phone || '').trim() === ph) return l;
+    }
+    return null;
+  }
+
+  function addLead(record) {
+    const now = today();
+    const lead = {
+      id: 'local_lead_' + Date.now(),
+      wechatId: String(record.wechatId || '').trim(),
+      name: String(record.name || '').trim(),
+      phone: String(record.phone || '').trim(),
+      tutor: String(record.tutor || '').trim(),
+      status: '跟进中',
+      createdBy: (typeof Auth !== 'undefined' && Auth.username) ? Auth.username() : '',
+      createdAt: now,
+      updatedAt: now
+    };
+    ensureLeads().unshift(lead);
+    if (Cloud) {
+      (async () => {
+        try {
+          const res = await Cloud.call('lead_add', { record: {
+            wechatId: lead.wechatId, name: lead.name, phone: lead.phone, tutor: lead.tutor
+          }});
+          if (res && res.ok && res.id) {
+            const local = (leadCache || []).find((x) => x.id === lead.id);
+            if (local) local.id = res.id;
+          } else if (res && res.duplicate) {
+            // 云端查重命中：回滚本地新增，确保不会在前端留下假记录
+            const local = (leadCache || []).find((x) => x.id === lead.id);
+            if (local) leadCache = leadCache.filter((x) => x.id !== lead.id);
+            // 暴露给调用方用于弹窗
+            console.warn('[DB] lead_add 云端查重命中：', res.hit);
+          }
+        } catch (e) { console.error('[DB] lead_add 同步失败', e); }
+      })();
+    }
+    return lead;
+  }
+
+  function updateLead(id, patch) {
+    const list = ensureLeads();
+    const idx = list.findIndex((l) => String(l.id) === String(id));
+    if (idx < 0) return null;
+    list[idx] = Object.assign({}, list[idx], patch, { updatedAt: today() });
+    if (Cloud) {
+      syncLead('lead_update', { id: String(list[idx].id), record: {
+        wechatId: list[idx].wechatId, name: list[idx].name,
+        phone: list[idx].phone, tutor: list[idx].tutor
+      }});
+    }
+    return list[idx];
+  }
+
+  function updateLeadStatus(id, status) {
+    if (!['跟进中', '已成交'].includes(status)) return null;
+    const list = ensureLeads();
+    const idx = list.findIndex((l) => String(l.id) === String(id));
+    if (idx < 0) return null;
+    list[idx].status = status;
+    list[idx].updatedAt = today();
+    if (Cloud) syncLead('lead_updateStatus', { id: String(list[idx].id), status });
+    return list[idx];
+  }
+
+  function removeLead(id) {
+    const list = ensureLeads();
+    const idx = list.findIndex((l) => String(l.id) === String(id));
+    if (idx < 0) return false;
+    const [removed] = list.splice(idx, 1);
+    if (removed && removed.id != null) syncLead('lead_delete', { ids: [String(removed.id)] });
+    return true;
+  }
+
+  function removeLeadsLocal(ids) {
+    const set = new Set(ids.map((i) => String(i)));
+    const before = ensureLeads().length;
+    leadCache = ensureLeads().filter((l) => !set.has(String(l.id)));
+    return before - leadCache.length;
+  }
+
+  // 助教候选名单（用于顾客表 + 客资表的下拉/联想）
+  // 合并：学员表"升单-助教" + 客资表已有助教，去重 + 去空
+  function getTutorList() {
+    const set = new Set();
+    ensureCache().forEach((s) => {
+      const t = s.fields && s.fields.m1_upg_tutor;
+      if (t && String(t).trim()) set.add(String(t).trim());
+    });
+    ensureLeads().forEach((l) => {
+      if (l.tutor && String(l.tutor).trim()) set.add(String(l.tutor).trim());
+    });
+    return Array.from(set);
+  }
+
+  function seedLeads() {
+    return [
+      { id: 'seed_lead_1', wechatId: 'wx_demo_001', name: '陈丽华', phone: '13900000001', tutor: '李娜',  status: '跟进中',  createdBy: '王校长', createdAt: '2026-09-01', updatedAt: '2026-09-01' },
+      { id: 'seed_lead_2', wechatId: 'wx_demo_002', name: '孙雨晴', phone: '13900000002', tutor: '王琳',  status: '已成交',  createdBy: '王校长', createdAt: '2026-08-22', updatedAt: '2026-09-03' }
+    ];
+  }
+
+  // 暴露给前端：把云端客资列表整批写入缓存（不触发云端写入）
+  function replaceLeads(list) {
+    leadCache = (list || []).map(rowToLead);
+    return leadCache;
   }
 
   function replaceAll(list) {
     cache = list.map((s) => normalize(Object.assign({}, s)));
-    save();
+    // 云端全量替换：先清空再逐条写入（无批量接口，离线时跳过）
+    if (Cloud) {
+      (async () => {
+        try {
+          const existing = await Cloud.call('student_list', { pageSize: 200 });
+          if (existing && existing.ok && Array.isArray(existing.list) && existing.list.length) {
+            await Cloud.call('student_delete', { ids: existing.list.map((r) => r.id) });
+          }
+          cache.forEach((s) => syncStudent('student_add', { record: toRecord(s) }));
+        } catch (e) { console.error('[DB] replaceAll 同步失败', e); }
+      })();
+    }
+    return cache;
   }
 
-  function reset() { cache = seed(); save(); return cache; }
+  function reset() { cache = seed(); return cache; }
 
   // 设置课程类型（升级/降级）——解锁或收起对应模块
   function setCourseType(id, courseType) {
@@ -534,9 +830,12 @@ const DB = (function () {
     s.courseType = ct;
     normalize(s);
     s.updatedAt = today();
-    const list = load();
-    const idx = list.findIndex((x) => Number(x.id) === Number(id));
-    if (idx >= 0) { list[idx] = s; save(); }
+    const list = ensureCache();
+    const idx = list.findIndex((x) => String(x.id) === String(id));
+    if (idx >= 0) {
+      list[idx] = s;
+      syncStudent('student_update', { id: String(s.id), record: toRecord(s) });
+    }
     return s;
   }
 
@@ -544,7 +843,7 @@ const DB = (function () {
   function upgradeTo39800(id) { return setCourseType(id, '39800'); }
 
   function stats() {
-    const list = load();
+    const list = ensureCache();
     const total = list.length;
     const a = list.filter((s) => s.level === 'A').length;
     const b = list.filter((s) => s.level === 'B').length;
@@ -696,30 +995,32 @@ const DB = (function () {
   //    payMethod, activityCode, note, createdAt }
   // 消费总金额 = Σ amount；剩余课时 = Σ sessions（全部记录累加，含初始化）
   // ============================================================
-  const LEDGER_KEY = 'rose_life_ledger_v1';
-  let ledgerCache = null;
-
-  function loadLedger() {
-    if (ledgerCache) return ledgerCache;
-    const raw = localStorage.getItem(LEDGER_KEY);
-    if (raw) {
-      try { ledgerCache = JSON.parse(raw); } catch (e) { ledgerCache = null; }
-    }
-    if (!ledgerCache || !Array.isArray(ledgerCache) || ledgerCache.length === 0) {
-      ledgerCache = seedLedger();
-      saveLedger();
-    }
-    return ledgerCache;
+  // 本地流水 → 云函数入参 record
+  function toLedgerRecord(r) {
+    return {
+      studentId: Number(r.studentId),
+      type: r.type || 'purchase',
+      category: r.category || '',
+      project: r.project || '',
+      content: r.content || '',
+      amount: Number(r.amount) || 0,
+      sessions: Number(r.sessions) || 0,
+      payMethod: r.payMethod || '',
+      campaignCode: r.activityCode || '',
+      remark: r.note || '',
+      date: r.date || '',
+    };
   }
-  function saveLedger() { localStorage.setItem(LEDGER_KEY, JSON.stringify(ledgerCache)); }
-
-  // 自增单号：GD + 4 位补零（后续如需换规则改这里即可）
-  function nextLedgerNo() {
-    const list = loadLedger();
-    let max = 0;
-    list.forEach((r) => { const m = String(r.id || '').match(/GD(\d+)/); if (m) max = Math.max(max, parseInt(m[1], 10)); });
-    return 'GD' + String(max + 1).padStart(4, '0');
+  // 安全异步同步（失败仅告警，不阻塞 UI）
+  function syncLedger(fn, payload) {
+    if (!Cloud) return;
+    (async () => { try { await Cloud.call(fn, payload); } catch (e) { console.error('[DB] ' + fn + ' 同步失败', e); } })();
   }
+  // 流水缓存统一使用顶部声明的 ledgerCache（由 init() 从云拉取填充），本地不再用独立 KEY
+  function loadLedger() { return ensureLedger(); }
+  function saveLedger() { try { localStorage.setItem('rose_life_ledger_v1', JSON.stringify(ledgerCache || [])); } catch (e) {} }
+
+  // 自增单号 GD + 4 位补零：实现见顶部云存储层 nextLedgerNo（基于 ledgerCache）
 
   // 从消费内容解析课时数（如「身体 x10」→ 10）
   function parseSessions(content) {
@@ -747,14 +1048,14 @@ const DB = (function () {
   }
 
   function addLedger(partial) {
-    const list = loadLedger();
     const type = partial.type || 'purchase';
     const content = (partial.content || '').trim();
-    const sessions = type === 'purchase'
-      ? (partial.sessions !== undefined && partial.sessions !== '' && !isNaN(Number(partial.sessions)) ? Number(partial.sessions) : parseSessions(content))
-      : (Number(partial.sessions) || 0);
+    const sessions = (partial.sessions !== undefined && partial.sessions !== '' && !isNaN(Number(partial.sessions)))
+      ? Number(partial.sessions)
+      : (type === 'purchase' ? parseSessions(content) : (Number(partial.sessions) || 0));
     const rec = {
       id: nextLedgerNo(),
+      dbId: null,
       studentId: Number(partial.studentId),
       type: type,
       date: partial.date || today(),
@@ -762,37 +1063,61 @@ const DB = (function () {
       amount: Number(partial.amount) || 0,
       sessions: sessions,
       category: partial.category || (type === 'purchase' ? '项目' : (type === 'init' ? '初始' : '调整')),
+      project: (partial.project || '').trim(),
       payMethod: (partial.payMethod || '').trim(),
       activityCode: (partial.activityCode || '').trim(),
       note: (partial.note || '').trim(),
+      operator: (typeof Auth !== 'undefined' && Auth.username) ? Auth.username() : '',
+      operatorName: (typeof Auth !== 'undefined' && Auth.username) ? Auth.username() : '',
       createdAt: nowTs(),
     };
-    list.push(rec);
+    ensureLedger().push(rec);
     saveLedger();
+    // 异步同步云端：用云端返回的真实单号 / PK 回写本地
+    if (Cloud) {
+      (async () => {
+        try {
+          const res = await Cloud.call('ledger_add', { record: toLedgerRecord(rec) });
+          if (res && res.ok && res.no) {
+            const local = (ledgerCache || []).find((r) => r.id === rec.id);
+            if (local) { local.dbId = res.id; local.id = res.no; saveLedger(); }
+          }
+        } catch (e) { console.error('[DB] ledger_add 同步失败', e); }
+      })();
+    }
     return rec;
   }
 
   function updateLedger(id, patch) {
-    const list = loadLedger();
+    const list = ensureLedger();
     const idx = list.findIndex((r) => String(r.id) === String(id));
     if (idx >= 0) {
       const merged = Object.assign({}, list[idx], patch);
       if (merged.type === 'purchase') {
         merged.sessions = (patch.sessions !== undefined && patch.sessions !== '' && !isNaN(Number(patch.sessions)))
           ? Number(patch.sessions) : parseSessions(merged.content);
+      } else if (patch.sessions !== undefined) {
+        merged.sessions = Number(patch.sessions) || 0;
       }
       if (patch.amount !== undefined) merged.amount = Number(patch.amount) || 0;
+      if (patch.project !== undefined) merged.project = (patch.project || '').trim();
       list[idx] = merged;
       saveLedger();
+      if (merged.dbId != null) syncLedger('ledger_update', { id: merged.dbId, record: toLedgerRecord(merged) });
       return list[idx];
     }
     return null;
   }
 
   function removeLedger(id) {
-    const list = loadLedger();
+    const list = ensureLedger();
     const idx = list.findIndex((r) => String(r.id) === String(id));
-    if (idx >= 0) { list.splice(idx, 1); saveLedger(); return true; }
+    if (idx >= 0) {
+      const [removed] = list.splice(idx, 1);
+      saveLedger();
+      if (removed && removed.dbId != null) syncLedger('ledger_delete', { ids: [removed.dbId] });
+      return true;
+    }
     return false;
   }
 
@@ -804,7 +1129,7 @@ const DB = (function () {
   function seedLedger() {
     const recs = [];
     let no = 1;
-    const push = (o) => recs.push(Object.assign({ id: 'GD' + String(no++).padStart(4, '0'), type: 'purchase', category: '项目', payMethod: '', activityCode: '', note: '', createdAt: nowTs() }, o));
+    const push = (o) => recs.push(Object.assign({ id: 'GD' + String(no++).padStart(4, '0'), dbId: null, type: 'purchase', category: '项目', payMethod: '', activityCode: '', note: '', operator: 'admin_001', operatorName: '王校长', createdAt: nowTs() }, o));
     // 张美琳（id 1）：报名 → 升级 39800 → 复购套盒 → 年度顾问
     push({ studentId: 1, date: '2023-06-01', content: '报名 5980 课程', amount: 5980 });
     push({ studentId: 1, date: '2024-03-15', content: '升级 39800 系统课', amount: 33820 });
@@ -815,13 +1140,13 @@ const DB = (function () {
     push({ studentId: 4, date: '2024-01-10', content: '升级 39800 系统课', amount: 33820 });
     push({ studentId: 4, date: '2024-06-15', content: '私域顾问服务', amount: 15000 });
     // 王芳（id 2）
-    push({ studentId: 2, date: '2024-02-10', content: '报名 5980 课程', amount: 5980 });
+    push({ studentId: 2, date: '2024-02-10', content: '报名 5980 课程', amount: 5980, operatorName: '王芳' });
     // 李静（id 3）：跟进中，暂无消费记录
     // 初始化剩余课时（type='init'，仅贡献剩余课时，金额 0）
     const initSessions = { 1: 12, 2: 8, 3: 6, 4: 10 };
     Object.keys(initSessions).forEach((sid) => {
       recs.push({
-        id: 'GD' + String(no++).padStart(4, '0'), type: 'init', category: '初始',
+        id: 'GD' + String(no++).padStart(4, '0'), dbId: null, type: 'init', category: '初始',
         studentId: Number(sid), date: today(), content: '课时初始化',
         amount: 0, sessions: initSessions[sid],
         payMethod: '', activityCode: '', note: '系统初始剩余课时', createdAt: nowTs(),
@@ -830,47 +1155,28 @@ const DB = (function () {
     return recs;
   }
 
-  // ---------- 上课剩余次数（顶层属性，独立于 Excel 表头） ----------
+  // ---------- 上课剩余次数（顶层属性，独立于 Excel 表头，持久化到云端 students.sessions） ----------
   function getSessions(id) {
     const s = getById(id);
     return s ? (Number(s.remainSessions) || 0) : 0;
   }
+  function persistSessions(s) {
+    s.updatedAt = today();
+    if (s.id != null) syncStudent('student_update', { id: String(s.id), record: toRecord(s) });
+  }
   function setSessions(id, n) {
-    const list = load();
-    const idx = list.findIndex((s) => Number(s.id) === Number(id));
-    if (idx >= 0) {
-      const v = Math.max(0, Math.floor(Number(n) || 0));
-      list[idx].remainSessions = v;
-      list[idx].updatedAt = today();
-      save();
-      return v;
-    }
+    const s = getById(id);
+    if (s) { s.remainSessions = Math.max(0, Math.floor(Number(n) || 0)); persistSessions(s); return s.remainSessions; }
     return 0;
   }
   function deductSession(id) {
-    const list = load();
-    const idx = list.findIndex((s) => Number(s.id) === Number(id));
-    if (idx >= 0) {
-      const cur = Number(list[idx].remainSessions) || 0;
-      const v = Math.max(0, cur - 1);
-      list[idx].remainSessions = v;
-      list[idx].updatedAt = today();
-      save();
-      return v;
-    }
+    const s = getById(id);
+    if (s) { s.remainSessions = Math.max(0, (Number(s.remainSessions) || 0) - 1); persistSessions(s); return s.remainSessions; }
     return 0;
   }
   function addSession(id) {
-    const list = load();
-    const idx = list.findIndex((s) => Number(s.id) === Number(id));
-    if (idx >= 0) {
-      const cur = Number(list[idx].remainSessions) || 0;
-      const v = cur + 1;
-      list[idx].remainSessions = v;
-      list[idx].updatedAt = today();
-      save();
-      return v;
-    }
+    const s = getById(id);
+    if (s) { s.remainSessions = (Number(s.remainSessions) || 0) + 1; persistSessions(s); return s.remainSessions; }
     return 0;
   }
 
@@ -922,8 +1228,8 @@ const DB = (function () {
     allModuleFields, allFields, resolveField, keyInfo, keyToLabel,
     visibleModuleIds, visibleModuleIdsForCourse, lockedModuleIds,
     blankFieldsForMods, blankFieldsForCourse, normalize, create, deriveName,
-    getAll, getById, add, update, remove, removeMany, replaceAll, reset,
-    setCourseType, upgradeTo39800, stats,
+    getAll, getById, add, update, remove, removeMany, removeManyLocal, replaceAll, reset,
+    setCourseType, upgradeTo39800, stats, init,
     // 每日跟进日志
     addLog, updateLog, removeLog, getLogsByStudent, getLogsByDate, getLogsInMonth, logStats,
     // 课程流水（ledger）
@@ -931,5 +1237,8 @@ const DB = (function () {
     nextLedgerNo, parseSessions, studentName,
     // 上课剩余次数
     getSessions, setSessions, deductSession, addSession,
+    // 客资表（leads）—— 独立模块
+    getAllLeads, getLeadById, filterLeads, addLead, updateLead, updateLeadStatus,
+    removeLead, removeLeadsLocal, duplicateLeadLocal, getTutorList, replaceLeads
   };
 })();

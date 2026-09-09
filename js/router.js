@@ -11,7 +11,9 @@ const Router = (function () {
     'entry-import': 'content-entry-import',
     'import-preview': 'content-import-preview',
     'ledger': 'content-ledger',
+    'leads': 'content-leads',
     'components': 'content-components',
+    'permissions': 'content-permissions',
   };
   const renderers = {};
   let current = 'login';
@@ -43,7 +45,7 @@ const Router = (function () {
   function updateUserBadge() {
     const badges = document.querySelectorAll('.user-badge');
     badges.forEach((b) => {
-      b.textContent = Auth.label();
+      b.textContent = (Auth.displayName() || Auth.username()) + '（' + Auth.label() + '）';
       b.classList.toggle('viewer', Auth.role() === 'viewer');
     });
     const avatars = document.querySelectorAll('.user-avatar');

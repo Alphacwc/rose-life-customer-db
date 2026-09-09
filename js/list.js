@@ -10,6 +10,7 @@ const ListPage = (function () {
     level: '',
     dealStatus: '',
     courseType: '',
+    tutor: '',
     page: 1,
     pageSize: 8,
     selected: new Set(),
@@ -28,6 +29,15 @@ const ListPage = (function () {
     if (state.level) list = list.filter((s) => s.level === state.level);
     if (state.dealStatus) list = list.filter((s) => s.dealStatus === state.dealStatus);
     if (state.courseType) list = list.filter((s) => s.courseType === state.courseType);
+    if (state.tutor) {
+      // 「全部」（空串）显示未填的；选某助教只显示该值；「未分配」选项显示空白的
+      list = list.filter((s) => {
+        const t = s.fields && s.fields.m1_upg_tutor;
+        const v = t ? String(t).trim() : '';
+        if (state.tutor === '__none__') return !v;
+        return v === state.tutor;
+      });
+    }
     return list;
   }
 
@@ -106,9 +116,10 @@ const ListPage = (function () {
       ? '<button class="btn btn-danger btn-sm" id="batch-delete-btn" onclick="ListPage.batchDelete()" disabled><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>批量删除</button>'
       : '';
     const exportBtn = canExport
-      ? '<button class="btn btn-ghost btn-sm" onclick="ExportUtil.exportCurrent()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>导出</button>'
+      ? '<button class="btn btn-ghost btn-sm" onclick="ExportUtil.exportCurrent()" title="勾选学员后只导出选中项；未勾选则导出当前筛选全部"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>导出</button>'
       : '';
-    const checkCol = canDelete ? '<th class="col-check"><input type="checkbox" id="check-all" onchange="ListPage.toggleAll(this)"></th>' : '';
+    // 勾选框列：能导出即可勾选（用于「勾选导出」）；批量删除按钮仍仅 admin（canDelete）可见
+    const checkCol = canExport ? '<th class="col-check"><input type="checkbox" id="check-all" onchange="ListPage.toggleAll(this)"></th>' : '';
     return { importBtn, addBtn, delBtn, exportBtn, checkCol };
   }
 
@@ -116,6 +127,14 @@ const ListPage = (function () {
     const root = document.getElementById('content-list');
     if (!root) return;
     const tb = toolbar();
+    // 助教下拉（合并自学员表「升单-助教」字段 + 客资表已有助教；数据由 DB.getTutorList 去重提供）
+    const tutorList = (typeof DB !== 'undefined' && DB.getTutorList) ? DB.getTutorList() : [];
+    const tutorSelect =
+      '<select class="filter-select" id="filter-tutor">' +
+        '<option value="">全部助教</option>' +
+        '<option value="__none__"' + (state.tutor === '__none__' ? ' selected' : '') + '>未分配</option>' +
+        tutorList.map((t) => '<option value="' + (t || '').replace(/"/g, '&quot;') + '"' + (state.tutor === t ? ' selected' : '') + '>' + t + '</option>').join('') +
+      '</select>';
     root.innerHTML = '' +
       '<div class="page-header">' +
         '<h1>学员列表</h1>' +
@@ -131,13 +150,14 @@ const ListPage = (function () {
             '</div>' +
             '<select class="filter-select" id="filter-level"><option value="">全部等级</option><option value="A">A 类</option><option value="B">B 类</option><option value="C">C 类</option></select>' +
             '<select class="filter-select" id="filter-status"><option value="">全部状态</option><option value="已成交">已成交</option><option value="跟进中">跟进中</option></select>' +
+            tutorSelect +
           '</div>' +
           '<div class="toolbar-actions">' + tb.importBtn + tb.addBtn + tb.delBtn + tb.exportBtn + '</div>' +
         '</div>' +
         '<div class="data-table-wrapper"><table class="data-table" id="student-table">' +
           '<thead><tr>' + tb.checkCol +
             '<th>序号</th><th>加微信时间</th><th>姓名</th><th>微信号</th>' +
-            '<th>顾客等级</th><th>成交金额</th><th>上课时间</th><th>课程类型</th><th>老带新</th><th>三年业绩趋势</th>' +
+            '<th>顾客等级</th><th>成交金额</th><th>上课时间</th><th>课程类型</th><th>老带新</th><th>助教</th><th>三年业绩趋势</th>' +
           '</tr></thead><tbody id="table-body"></tbody></table></div>' +
         '<div class="pagination" id="pagination"></div>' +
       '</div>';
@@ -149,6 +169,11 @@ const ListPage = (function () {
     fl.value = state.level; fs.value = state.dealStatus;
     fl.addEventListener('change', (e) => { state.level = e.target.value; state.page = 1; renderStatsRow(); renderTable(); });
     fs.addEventListener('change', (e) => { state.dealStatus = e.target.value; state.page = 1; renderStatsRow(); renderTable(); });
+    const ft = document.getElementById('filter-tutor');
+    if (ft) {
+      ft.value = state.tutor;
+      ft.addEventListener('change', (e) => { state.tutor = e.target.value; state.page = 1; renderTable(); });
+    }
 
     renderTable();
   }
@@ -157,31 +182,37 @@ const ListPage = (function () {
     const tbody = document.getElementById('table-body');
     if (!tbody) return;
     const list = filtered();
-    const canDelete = Auth.can('delete');
+    const canExport = Auth.can('export');
     const totalPages = Math.max(1, Math.ceil(list.length / state.pageSize));
     if (state.page > totalPages) state.page = totalPages;
     const start = (state.page - 1) * state.pageSize;
     const pageItems = list.slice(start, start + state.pageSize);
 
     if (pageItems.length === 0) {
-      const cols = canDelete ? 11 : 10;
+      // 勾选框列随 canExport 显示 → 空状态 colspan 保持一致（能导出=12列，否则11列）
+      const cols = canExport ? 12 : 11;
       tbody.innerHTML = '<tr class="empty-row"><td colspan="' + cols + '">暂无匹配的学员数据</td></tr>';
     } else {
       tbody.innerHTML = pageItems.map((s, i) => {
-        const check = canDelete ? '<td class="col-check"><input type="checkbox" class="row-check" data-id="' + s.id + '" onchange="ListPage.onCheck(this)" ' + (state.selected.has(s.id) ? 'checked' : '') + '></td>' : '';
+        const check = canExport ? '<td class="col-check"><input type="checkbox" class="row-check" data-id="' + s.id + '" onchange="ListPage.onCheck(this)" ' + (state.selected.has(s.id) ? 'checked' : '') + '></td>' : '';
         const levelTag = s.level === 'A' ? 'tag-primary' : s.level === 'B' ? 'tag-rose' : s.level === 'C' ? 'tag-outline' : 'tag-outline';
         const courseTag = s.courseType === '39800' ? 'tag-primary' : 'tag-rose';
         const seq = (s.fields && s.fields.m1_seq) ? s.fields.m1_seq : (start + i + 1);
-        return '<tr>' + check +
+        // 整行可点击进入详情（checkbox 列除外，点 checkbox 不触发导航）
+        // ID 是 PostgreSQL UUID 字符串，必须用引号包裹否则 JS 当成数值表达式算出 NaN
+        // 助教字段：5980 表的「升单-助教」子字段；空值显示「—」
+        const tutor = s.fields && s.fields.m1_upg_tutor ? String(s.fields.m1_upg_tutor).trim() : '';
+        return '<tr class="row-clickable" onclick="ListPage.goDetail(\'' + s.id + '\',event)">' + check +
           '<td>' + seq + '</td>' +
           '<td>' + (s.wechatDate || '-') + '</td>' +
-          '<td class="cell-name" onclick="Router.go(\'detail\', ' + s.id + ')">' + (s.name || '-') + '</td>' +
+          '<td class="cell-name">' + (s.name || '-') + '</td>' +
           '<td class="cell-wxid">' + (s.wxid || '-') + '</td>' +
           '<td>' + (s.level ? '<span class="tag ' + levelTag + '">' + s.level + '类</span>' : '-') + '</td>' +
           '<td class="cell-amount">¥' + Number(s.amount || 0).toLocaleString() + '</td>' +
           '<td>' + (s.classDate || '-') + '</td>' +
           '<td><span class="tag ' + courseTag + '">' + s.courseType + ' 课程</span></td>' +
           '<td>' + (s.referrer || '-') + '</td>' +
+          '<td>' + (tutor || '—') + '</td>' +
           '<td class="cell-trend">' + renderTrend(s) + '</td>' +
         '</tr>';
       }).join('');
@@ -203,8 +234,19 @@ const ListPage = (function () {
 
   function gotoPage(p) { state.page = p; renderTable(); }
 
+  // 点击行进入详情页（整行可点击，checkbox 除外）
+  function goDetail(id, event) {
+    if (!id) return;
+    // 如果点击的是 checkbox 或其父 td，不触发导航
+    if (event && event.target && (event.target.type === 'checkbox' || event.target.closest('.col-check'))) return;
+    Router.go('detail', id);
+  }
+
+  // 阻止 checkbox 的点击冒泡到行（避免点选框时同时触发导航）
+  // ID 是 PostgreSQL UUID 字符串，保持字符串类型不要用 Number() 转换
   function onCheck(box) {
-    const id = Number(box.dataset.id);
+    if (box && box.event) box.event.stopPropagation();
+    const id = box.dataset.id;  // UUID 字符串，如 "550e8400-e29b-41d4-a716-446655440000"
     if (box.checked) state.selected.add(id); else state.selected.delete(id);
     updateBatchBtn();
   }
@@ -212,7 +254,7 @@ const ListPage = (function () {
   function toggleAll(box) {
     document.querySelectorAll('.row-check').forEach((c) => {
       c.checked = box.checked;
-      const id = Number(c.dataset.id);
+      const id = c.dataset.id;  // UUID 字符串
       if (box.checked) state.selected.add(id); else state.selected.delete(id);
     });
     updateBatchBtn();
@@ -223,18 +265,30 @@ const ListPage = (function () {
     if (btn) btn.disabled = state.selected.size === 0;
   }
 
-  function batchDelete() {
+  async function batchDelete() {
     const ids = Array.from(state.selected);
     if (ids.length === 0) return;
     if (!confirm('确定删除选中的 ' + ids.length + ' 名学员吗？此操作不可恢复。')) return;
-    const n = DB.removeMany(ids);
+    // 先调后端删除（权限校验在云端），成功后再移除本地缓存
+    const res = await Cloud.call('student_delete', { ids: ids.map((id) => String(id)) });
+    if (!res || !res.ok) {
+      Toast.show((res && res.error) || '删除失败：网络错误或无权限', 'error');
+      return;
+    }
+    const n = DB.removeManyLocal(ids);
     state.selected.clear();
     Toast.show('已删除 ' + n + ' 名学员', 'success');
     render();
   }
 
   function resetState() {
-    state = { keyword: '', level: '', dealStatus: '', courseType: '', page: 1, pageSize: 8, selected: new Set() };
+    state = { keyword: '', level: '', dealStatus: '', courseType: '', tutor: '', page: 1, pageSize: 8, selected: new Set() };
+  }
+
+  // 返回当前勾选（state.selected）对应的完整学员对象数组，供「导出选中」使用
+  function getSelectedStudents() {
+    const all = (typeof DB !== 'undefined' && DB.getAll) ? DB.getAll() : [];
+    return all.filter((s) => state.selected.has(s.id));
   }
 
   // 列表行内「三年业绩」迷你趋势条（平行数据在列表层即见对比；5980 学员无该字段显示占位）
@@ -252,7 +306,7 @@ const ListPage = (function () {
     return '<div class="lst-trend" aria-label="三年业绩趋势">' + bars + '</div>';
   }
 
-  return { render, renderTable, gotoPage, onCheck, toggleAll, batchDelete, resetState, applyStatFilter, getFiltered: () => filtered() };
+  return { render, renderTable, gotoPage, goDetail, onCheck, toggleAll, batchDelete, resetState, applyStatFilter, getFiltered: () => filtered(), getSelectedStudents };
 })();
 
 Router.register('list', () => ListPage.render());

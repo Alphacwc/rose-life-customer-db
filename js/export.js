@@ -69,9 +69,22 @@ const ExportUtil = (function () {
     Toast.show('已导出 ' + list.length + ' 名学员 · ' + sheetCount + ' 个模块工作表', 'success');
   }
 
+  /**
+   * 导出（列表页「导出」按钮）：
+   * - 列表中有勾选的学员 → 只导出勾选的（跨页累积）
+   * - 没有勾选 → 询问后仍可导出「当前筛选」的全部（保留一键备份能力）
+   */
   function exportCurrent() {
-    const list = ListPage.getFiltered();
-    download(list, '玫瑰人生_学员档案_' + dateStr() + '.xlsx');
+    const sel = ListPage.getSelectedStudents();
+    if (sel && sel.length) {
+      download(sel, '玫瑰人生_学员档案_已选' + sel.length + '名_' + dateStr() + '.xlsx');
+      return;
+    }
+    const all = ListPage.getFiltered();
+    if (!all || all.length === 0) { Toast.show('没有可导出的数据', 'error'); return; }
+    if (confirm('未勾选任何学员。\n是否导出当前列表的全部 ' + all.length + ' 名学员？')) {
+      download(all, '玫瑰人生_学员档案_全部_' + dateStr() + '.xlsx');
+    }
   }
 
   function exportAll() {

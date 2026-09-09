@@ -148,16 +148,15 @@ const Wechat = (function () {
     if (el) el.style.display = 'none';
   }
 
-  /** 完成登录的统一出口 */
-  function completeLogin(user, role) {
+  /** 完成登录的统一出口（角色由后端 auth_login 返回，不再前端指定） */
+  async function completeLogin(user, role) {
     if (typeof Auth !== 'undefined') {
-      const res = Auth.loginWechat(user || mockUser(), role || 'sales');
+      const res = await Auth.loginWechat(user || mockUser());
       if (!res.ok) { showError(res.msg || '登录失败'); return; }
     }
-    setTimeout(() => {
-      if (typeof Modal !== 'undefined') Modal.close('qr-modal');
-      if (typeof Router !== 'undefined') Router.go('list');
-    }, 600);
+    try { if (typeof Auth !== 'undefined' && Auth.afterLogin) await Auth.afterLogin(); } catch (e) {}
+    if (typeof Modal !== 'undefined') Modal.close('qr-modal');
+    if (typeof Router !== 'undefined') Router.go('list');
   }
 
   /** 纯静态模式用的假用户数据 */

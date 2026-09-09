@@ -265,7 +265,7 @@ select.form-input { cursor: pointer; }
   font-size: 12px; color: var(--text-secondary);
 }
 
-.page-body { flex: 1; padding: var(--space-xl) var(--space-2xl); overflow-y: auto; }
+.page-body { flex: 1; padding: var(--space-xl) var(--space-2xl); overflow-y: auto; padding-bottom: 50px; }
 
 /* ========== Stats Cards ========== */
 .stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--space-lg); margin-bottom: var(--space-xl); }
@@ -290,6 +290,8 @@ select.form-input { cursor: pointer; }
 .data-table tr:hover td { background: var(--primary-hover-bg); }
 .data-table tr:last-child td { border-bottom: none; }
 .data-table .cell-name { font-weight: 600; color: var(--text-primary); cursor: pointer; }
+.data-table tr.row-clickable { cursor: pointer; }
+.data-table tr.row-clickable:hover td { background: var(--primary-hover-bg); }
 .data-table .cell-wxid { color: var(--text-secondary); font-family: var(--font-sans); }
 .data-table .cell-amount { font-family: var(--font-sans); font-weight: 600; color: var(--primary); }
 .data-table .col-check { width: 40px; text-align: center; }
@@ -912,9 +914,10 @@ select.form-input { cursor: pointer; }
 .ledger-table-wrap { background: #FFF; border: 1px solid var(--border); border-radius: var(--radius-lg); overflow-x: auto; box-shadow: 0 1px 4px var(--shadow); }
 .ledger-row {
   display: grid; gap: 12px; align-items: center; padding: 12px 16px;
-  grid-template-columns: 72px 92px 96px 112px minmax(160px, 1fr) 116px 110px 88px minmax(120px, 1fr) 124px;
-  border-bottom: 1px solid var(--border); min-width: 980px;
+  grid-template-columns: 72px 92px 96px 112px minmax(140px, 1fr) 132px 116px 110px 88px minmax(100px, 1fr) 124px;
+  border-bottom: 1px solid var(--border); min-width: 1120px;
 }
+.lc-proj { color: var(--text-secondary) !important; font-size: 12px !important; font-weight: 600; }
 .ledger-row:last-child { border-bottom: none; }
 .ledger-head { font-size: 12px; color: var(--text-tertiary); font-weight: 700; background: var(--surface); position: sticky; top: 0; border-bottom: 2px solid var(--border); }
 .ledger-row > div { font-size: 13px; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -935,3 +938,50 @@ select.form-input { cursor: pointer; }
 /* ========== 手动调整弹窗 ========== */
 .adjust-current { background: var(--primary-hover-bg); border-radius: var(--radius-lg); padding: 14px 16px; font-size: 14px; color: var(--text-secondary); margin-top: 4px; }
 .adjust-current b { color: var(--primary); font-family: var(--font-sans); }
+
+/* ========== 详情页 · 过程留痕图片 ========== */
+.detail-images { margin-top: var(--space-lg); background: #FFF; border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 16px; box-shadow: 0 1px 4px var(--shadow); }
+.detail-images .section-title { font-size: 14px; font-weight: 700; color: var(--text-primary); margin-bottom: 12px; }
+.img-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 10px; }
+.img-thumb { position: relative; aspect-ratio: 1 / 1; border-radius: var(--radius-md); overflow: hidden; background: var(--surface); border: 1px solid var(--border); cursor: zoom-in; }
+.img-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.img-thumb .img-del { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; border: none; border-radius: 50%; background: rgba(0,0,0,.55); color: #FFF; font-size: 14px; line-height: 20px; text-align: center; cursor: pointer; padding: 0; }
+.img-thumb .img-note { position: absolute; left: 0; right: 0; bottom: 0; padding: 3px 6px; font-size: 11px; color: #FFF; background: linear-gradient(transparent, rgba(0,0,0,.6)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.img-empty { color: var(--text-tertiary); font-size: 13px; padding: 18px 4px; }
+.img-loading { color: var(--text-tertiary); font-size: 13px; padding: 18px 4px; }
+.img-upload-row { margin-top: 12px; }
+.img-lightbox { position: fixed; inset: 0; z-index: 9999; background: rgba(0,0,0,.82); display: flex; align-items: center; justify-content: center; padding: 24px; }
+.img-lightbox.hidden { display: none; }
+.img-lightbox-inner { max-width: 92vw; max-height: 88vh; text-align: center; }
+.img-lightbox-inner img { max-width: 92vw; max-height: 80vh; border-radius: 8px; }
+.img-lightbox-cap { color: #EEE; font-size: 13px; margin-top: 10px; }
+
+/* ========== 权限管理页 ========== */
+.perm-table { display: flex; flex-direction: column; gap: 10px; }
+.perm-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.perm-name { display: flex; flex-direction: column; gap: 2px; min-width: 160px; }
+.perm-displayname { font-weight: 600; font-size: 14px; color: var(--text-primary); }
+.perm-username { font-size: 12px; color: var(--text-secondary); }
+.perm-self { color: var(--primary); font-size: 12px; font-weight: 600; }
+.perm-save { margin-left: auto; }
+.perm-del { }
+
+/* ========== 站点备案页脚 ========== */
+.site-footer { 
+  position: fixed; bottom: 0; left: 0; right: 0; 
+  text-align: center; padding: 8px 16px; 
+  font-size: 12px; color: var(--text-tertiary); 
+  background: var(--surface); border-top: 1px solid var(--border); 
+  z-index: 100; pointer-events: none;
+}
+.site-footer .footer-inner { display: flex; align-items: center; justify-content: center; gap: 16px; }
+.site-footer a { color: var(--text-tertiary); text-decoration: none; pointer-events: auto; }
+.site-footer a:hover { color: var(--primary); }
+
+/* ========== 客资表（leads） ========== */
+.dup-card-inner { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; margin: 8px 0; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; min-width: 280px; text-align: left; }
+.dup-row { display: flex; gap: 12px; align-items: center; font-size: 13px; }
+.dup-label { color: var(--text-secondary); min-width: 64px; }
+.dup-value { color: var(--text-primary); font-weight: 500; }
+.col-op a { color: var(--primary); text-decoration: none; }
+.col-op a:hover { text-decoration: underline; }
